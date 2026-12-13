@@ -379,7 +379,7 @@ export function MapView() {
                         <CarSelect
                           value={e.car_id}
                           onChange={(id) => setCar(ctx, e.id, id).then(reload).catch((err) => alert(errorMessage(err)))}
-                          className={`rounded-full border px-3 py-1.5 text-sm font-medium ${car ? "border-line" : "border-brand-600 bg-brand-50 text-brand-700"}`}
+                          className={`max-w-full rounded-full border px-3 py-1.5 text-sm font-medium ${car ? "border-line" : "border-brand-600 bg-brand-50 text-brand-700"}`}
                         />
                       ) : (
                         <span className="text-sm">{car ? `🚗 ${car.name}` : <span className="font-semibold text-brand-600">No car yet</span>}</span>

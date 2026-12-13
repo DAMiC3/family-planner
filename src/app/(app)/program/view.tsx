@@ -176,7 +176,7 @@ export function ProgramView() {
           </Card>
 
           <div className="space-y-6">
-            <Card title="My tasks" action={<Link href="/tasks" className="text-sm text-brand-600">All →</Link>}>
+            <Card title="My tasks" action={<Link href="/tasks" className="tap text-sm text-brand-600">All →</Link>}>
               {myTasks.length === 0 && openTasks.length === 0 ? (
                 <Empty>Nothing to do 🎉</Empty>
               ) : (

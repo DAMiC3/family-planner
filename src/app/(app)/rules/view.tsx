@@ -21,7 +21,7 @@ export function RulesView() {
         subtitle={isParent ? "Pause adding and changing things for children or others — by person, area, day, time or dates." : "Rules your parents have set for you"}
       />
       <p className="mb-4 text-sm">
-        <Link href="/family" className="text-brand-600">← Family</Link>
+        <Link href="/family" className="tap text-brand-600">← Family</Link>
       </p>
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <Card title={`Rules (${visible.length})`}>

@@ -162,7 +162,7 @@ export function ChildSheet({ target, onClose }: { target: string | null; onClose
           <div className="border-b border-line/60 py-4">
             <div className="mb-1 flex items-center">
               <p className="flex-1 font-medium">House rules</p>
-              <Link href="/rules" className="text-sm font-semibold underline">
+              <Link href="/rules" className="tap text-sm font-semibold underline">
                 Edit rules
               </Link>
             </div>

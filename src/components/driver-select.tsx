@@ -27,7 +27,7 @@ export function DriverSelect({ ctx, event, onDone }: { ctx: FamilyContextValue; 
           alert(errorMessage(err));
         }
       }}
-      className={`rounded-full border px-3 py-1.5 text-sm font-medium ${event.driver_id ? "border-line bg-white" : "border-brand-600 bg-brand-50 text-brand-700"}`}
+      className={`max-w-full rounded-full border px-3 py-1.5 text-sm font-medium ${event.driver_id ? "border-line bg-white" : "border-brand-600 bg-brand-50 text-brand-700"}`}
     >
       <option value="">🚗 Pick a driver</option>
       {ctx.members.map((m) => (

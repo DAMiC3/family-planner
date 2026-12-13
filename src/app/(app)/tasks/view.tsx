@@ -125,7 +125,7 @@ function TaskList({ tasks, ctx, today, reload }: { tasks: Task[]; ctx: FamilyCon
             <span className={`flex-1 ${t.completed_at ? "text-zinc-400 line-through" : ""}`}>
               {t.title}
               {t.event_id && !t.completed_at && (
-                <Link href="/map" className="ml-2 text-sm font-semibold text-brand-600 underline">
+                <Link href="/map" className="tap ml-2 text-sm font-semibold text-brand-600 underline">
                   Open map
                 </Link>
               )}

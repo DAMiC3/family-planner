@@ -151,7 +151,7 @@ export function LocationPicker({
           <p className="-mt-1 text-xs text-muted">Tap the map where the pin should go.</p>
         </>
       ) : (
-        <button type="button" onClick={() => setDropping(true)} className="self-start text-sm font-semibold underline underline-offset-2">
+        <button type="button" onClick={() => setDropping(true)} className="tap self-start text-sm font-semibold underline underline-offset-2">
           📍 Or drop a pin on the map
         </button>
       )}

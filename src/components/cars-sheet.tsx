@@ -146,7 +146,7 @@ export function CarSelect({
       className={className ?? "w-full rounded-xl border border-line bg-white px-3.5 py-3 text-base"}
       aria-label="Car"
     >
-      <option value="">No car yet — pin floats on the map</option>
+      <option value="">No car yet</option>
       {cars.map((c) => (
         <option key={c.id} value={c.id}>
           🚗 {c.name}

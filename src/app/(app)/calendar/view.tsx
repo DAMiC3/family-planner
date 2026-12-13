@@ -52,7 +52,7 @@ export function CalendarView() {
 
   return (
     <>
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-3">
         <PageHeader title="Calendar" subtitle={`Week of ${formatDay(weekStart, { weekday: undefined })}`} />
         <div className="mb-6 flex gap-1">
           <Button variant="ghost" className="px-3 py-2" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Previous week">‹</Button>
@@ -172,7 +172,7 @@ export function CalendarView() {
                           <Input name="title" required maxLength={200} placeholder="Spaghetti" className="min-w-0 flex-1 py-2" aria-label="What's cooking" autoFocus />
                         </ActionForm>
                       ) : (
-                        <button type="button" onClick={() => setMealDay(day)} className="mt-1 text-sm font-semibold text-ink underline underline-offset-2">
+                        <button type="button" onClick={() => setMealDay(day)} className="tap mt-1 text-sm font-semibold text-ink underline underline-offset-2">
                           + Meal
                         </button>
                       ))}

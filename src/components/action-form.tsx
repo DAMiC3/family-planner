@@ -67,7 +67,7 @@ export function Button({
     <button
       type="button"
       {...props}
-      className={`rounded-xl px-5 py-3 text-[15px] font-semibold transition disabled:opacity-60 ${styles} ${className ?? ""}`}
+      className={`rounded-xl ${/\bp[xy]?-/.test(className ?? "") ? "" : "px-5 py-3"} text-[15px] font-semibold transition disabled:opacity-60 ${styles} ${className ?? ""}`}
     />
   );
 }
@@ -91,7 +91,7 @@ export function ActButton({
       aria-label={label}
       title={label}
       disabled={pending}
-      className={`disabled:opacity-50 ${className ?? ""}`}
+      className={`tap disabled:opacity-50 ${className ?? ""}`}
       onClick={async () => {
         setPending(true);
         try {

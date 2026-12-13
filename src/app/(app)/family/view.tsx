@@ -72,11 +72,11 @@ export function FamilyView() {
             ))}
           </ul>
           {isParent ? (
-            <Link href="/manage" className="mt-4 inline-block text-sm font-semibold underline">
+            <Link href="/manage" className="tap mt-4 inline-block text-sm font-semibold underline">
               Manage children & permissions →
             </Link>
           ) : (
-            <Link href="/rules" className="mt-4 inline-block text-sm font-semibold underline">
+            <Link href="/rules" className="tap mt-4 inline-block text-sm font-semibold underline">
               See house rules →
             </Link>
           )}
