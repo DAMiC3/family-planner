@@ -39,7 +39,11 @@ export function MapView() {
   const tz = family.timezone;
   const today = todayInZone(tz);
   const [mode, setMode] = useState<Mode>("trips");
-  const [day, setDay] = useState(today); // trips are shown one day at a time
+  // Trips are shown one day at a time; /map?day=YYYY-MM-DD opens a specific day (e.g. from a car task).
+  const [day, setDay] = useState(() => {
+    const d = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("day") : null;
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : today;
+  });
   const [showCars, setShowCars] = useState(false);
   const [dropMode, setDropMode] = useState(false);
   const [newPlace, setNewPlace] = useState<Place | null>(null);
@@ -188,7 +192,7 @@ export function MapView() {
             `${formatDay(dateInZone(new Date(e.starts_at), tz))} ${formatTime(e.arrive_by ?? e.starts_at, tz)} drop-off`,
             e.pickup_at ? `${formatTime(e.pickup_at, tz)} pick-up` : "",
           ].filter(Boolean);
-          const canMove = isParent || e.created_by === userId;
+          const canMove = (isParent || e.created_by === userId) && !ctx.blockedBy("events");
           const marker = L.marker([e.lat, e.lng], {
             draggable: canMove,
             icon: L.divIcon({ className: "", html, iconSize: [30, 40], iconAnchor: [15, 40], popupAnchor: [0, -36] }),
@@ -243,8 +247,13 @@ export function MapView() {
     setPlan(null);
     if (!home) return setPlanError("Set your Home first (menu → My places) so the route can start and end there.");
     if (!routeCar) return setPlanError("Pick the car you're driving.");
-    const fromD = new Date(zonedLocalToUtcIso(from, tz));
-    const toD = new Date(zonedLocalToUtcIso(to, tz));
+    let fromD: Date, toD: Date;
+    try {
+      fromD = new Date(zonedLocalToUtcIso(from, tz));
+      toD = new Date(zonedLocalToUtcIso(to, tz));
+    } catch {
+      return setPlanError("Fill in both the From and Until date and time.");
+    }
     if (toD <= fromD) return setPlanError("The end of the timeframe must be after the start.");
     if (toD.getTime() - fromD.getTime() > 24 * 3600_000) return setPlanError("A route can cover at most one day (24 hours).");
     setPlanning(true);

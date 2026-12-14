@@ -115,7 +115,7 @@ export function CalendarView() {
                           </div>
                           {who && <Avatar name={who.display_name} color={who.color} />}
                         </button>
-                        {ctx.isParent && e.status === "pending" && (
+                        {ctx.isParent && e.status !== "approved" && (
                           <div className="mt-2 flex gap-2 pl-[60px]">
                             <ActButton
                               run={() => setEventStatus(ctx, e.id, "approved")}
@@ -124,9 +124,11 @@ export function CalendarView() {
                             >
                               Approve
                             </ActButton>
-                            <ActButton run={() => setEventStatus(ctx, e.id, "declined")} label="Decline" className="rounded-full border border-line px-3 py-1 text-sm font-semibold">
-                              Decline
-                            </ActButton>
+                            {e.status === "pending" && (
+                              <ActButton run={() => setEventStatus(ctx, e.id, "declined")} label="Decline" className="rounded-full border border-line px-3 py-1 text-sm font-semibold">
+                                Decline
+                              </ActButton>
+                            )}
                           </div>
                         )}
                       </li>

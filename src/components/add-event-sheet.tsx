@@ -128,34 +128,40 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
         </div>
 
         {/* Things anyone looking at the event may need to act on */}
-        {event && (event.status !== "approved" || (myInvite && myInvite.status === "pending")) && (
+        {event && (event.status !== "approved" || (myInvite && myInvite.status !== "accepted")) && (
           <div className="flex flex-col gap-2 border-b border-line/70 bg-zinc-50 px-5 py-3">
             {event.status !== "approved" && (
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge event={event} />
                 <span className="text-sm text-muted">Added by {owner?.display_name ?? "someone"}</span>
-                {ctx.isParent && event.status === "pending" && (
+                {ctx.isParent && (
                   <div className="ml-auto flex gap-2">
                     <Button className="px-4 py-2" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "approved"))}>
                       Approve
                     </Button>
-                    <Button variant="ghost" className="px-4 py-2" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "declined"))}>
-                      Decline
-                    </Button>
+                    {event.status === "pending" && (
+                      <Button variant="ghost" className="px-4 py-2" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "declined"))}>
+                        Decline
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
             )}
-            {myInvite?.status === "pending" && (
+            {myInvite && myInvite.status !== "accepted" && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[15px] font-medium">📨 You&apos;re invited</span>
+                <span className="text-[15px] font-medium">
+                  {myInvite.status === "declined" ? "📨 You declined this invite" : "📨 You're invited"}
+                </span>
                 <div className="ml-auto flex gap-2">
                   <Button className="px-4 py-2" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "accepted"))}>
                     Accept
                   </Button>
-                  <Button variant="ghost" className="px-4 py-2" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "declined"))}>
-                    Decline
-                  </Button>
+                  {myInvite.status === "pending" && (
+                    <Button variant="ghost" className="px-4 py-2" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "declined"))}>
+                      Decline
+                    </Button>
+                  )}
                 </div>
               </div>
             )}

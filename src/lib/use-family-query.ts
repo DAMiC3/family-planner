@@ -36,11 +36,17 @@ export function useFamilyQuery<T>(
   const familyId = ctx.family.id;
   const depsKey = JSON.stringify(deps);
 
+  // Only the newest request may update the screen (fast taps on ‹ › over a slow network).
+  const seq = useRef(0);
   const reload = useCallback(async () => {
+    const mine = ++seq.current;
     try {
-      setData(await latest.current.query(latest.current.ctx));
+      const result = await latest.current.query(latest.current.ctx);
+      if (mine !== seq.current) return;
+      setData(result);
       setError(null);
     } catch (e) {
+      if (mine !== seq.current) return;
       setError(e instanceof Error ? e.message : "Something went wrong");
     }
   }, []);
@@ -49,11 +55,21 @@ export function useFamilyQuery<T>(
     void reload();
   }, [reload, familyId, depsKey]);
 
-  // Changes made from the + sheet (outside this page) refresh the page right away.
+  // Changes made from the + sheet (outside this page) refresh the page right away, and so does
+  // coming back to the app or getting the network back (live updates pause while a phone sleeps).
   useEffect(() => {
     const onChange = () => void reload();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
     window.addEventListener("planner:changed", onChange);
-    return () => window.removeEventListener("planner:changed", onChange);
+    window.addEventListener("online", onChange);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("planner:changed", onChange);
+      window.removeEventListener("online", onChange);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [reload]);
 
   const supabase = ctx.supabase;

@@ -78,11 +78,14 @@ export function ActButton({
   label,
   children,
   className,
+  disabled,
 }: {
   run: () => Promise<void>;
   label: string;
   children: ReactNode;
   className?: string;
+  /** e.g. a parent's house rule is pausing this right now */
+  disabled?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   return (
@@ -90,7 +93,7 @@ export function ActButton({
       type="button"
       aria-label={label}
       title={label}
-      disabled={pending}
+      disabled={pending || disabled}
       className={`tap disabled:opacity-50 ${className ?? ""}`}
       onClick={async () => {
         setPending(true);

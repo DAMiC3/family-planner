@@ -35,8 +35,12 @@ export function CarsSheet({ open, onClose }: { open: boolean; onClose: () => voi
                 {isParent ? (
                   <input
                     type="color"
-                    value={c.color}
-                    onChange={(e) => updateCar(ctx, c.id, { color: e.target.value }).catch((err) => alert(errorMessage(err)))}
+                    key={c.color}
+                    defaultValue={c.color}
+                    onBlur={(e) => {
+                      if (e.target.value.toLowerCase() !== c.color.toLowerCase())
+                        updateCar(ctx, c.id, { color: e.target.value }).catch((err) => alert(errorMessage(err)));
+                    }}
                     className="h-8 w-8 cursor-pointer rounded-full border-0 bg-transparent p-0"
                     aria-label={`Colour for ${c.name}`}
                   />

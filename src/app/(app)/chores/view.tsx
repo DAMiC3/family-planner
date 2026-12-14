@@ -47,6 +47,7 @@ export function ChoresView() {
           await reload();
         }}
         label={t.completed_at ? "Not done yet" : "Done!"}
+        disabled={Boolean(blocked)}
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-lg ${
           t.completed_at ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-300"
         }`}

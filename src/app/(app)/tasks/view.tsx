@@ -115,6 +115,7 @@ function TaskList({ tasks, ctx, today, reload }: { tasks: Task[]; ctx: FamilyCon
           <li key={t.id} className="flex items-center gap-3 py-2 text-sm">
             <ActButton
               run={async () => { await toggleTask(ctx, t.id, Boolean(t.completed_at)); await reload(); }}
+              disabled={Boolean(ctx.blockedBy("tasks"))}
               label={t.completed_at ? "Mark not done" : "Mark done"}
               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border ${
                 t.completed_at ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-400 hover:border-brand-500"
@@ -125,7 +126,7 @@ function TaskList({ tasks, ctx, today, reload }: { tasks: Task[]; ctx: FamilyCon
             <span className={`flex-1 ${t.completed_at ? "text-zinc-400 line-through" : ""}`}>
               {t.title}
               {t.event_id && !t.completed_at && (
-                <Link href="/map" className="tap ml-2 text-sm font-semibold text-brand-600 underline">
+                <Link href={t.due_date ? `/map?day=${t.due_date}` : "/map"} className="tap ml-2 text-sm font-semibold text-brand-600 underline">
                   Open map
                 </Link>
               )}

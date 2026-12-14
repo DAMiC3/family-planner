@@ -54,7 +54,15 @@ export function ProgramView() {
         (e) =>
           e.assigned_to === null || e.assigned_to === userId || e.driver_id === userId || e.created_by === userId || invitedTo.has(e.id),
       );
-      return { events: mine, tasks: tasks.data!, meals: meals.data!, ...extras };
+      // Invites waiting for an answer, whatever the date (the 7-day list above may not include them).
+      const inv = await c.supabase.from("event_invites").select("*").eq("user_id", userId).eq("status", "pending");
+      check(inv.error);
+      const inviteIds = inv.data!.map((i) => i.event_id);
+      const invEvents = inviteIds.length
+        ? await c.supabase.from("events").select("*").in("id", inviteIds).neq("status", "declined").order("starts_at")
+        : { data: [], error: null };
+      check(invEvents.error);
+      return { events: mine, tasks: tasks.data!, meals: meals.data!, ...extras, myInvites: inv.data!, inviteEvents: invEvents.data! };
     },
     [today, tz, userId],
     ["events", "tasks", "meals", "activity_requests", "activity_votes", "event_invites"],
@@ -62,7 +70,7 @@ export function ProgramView() {
 
   const [openEvent, setOpenEvent] = useState<CalendarEvent | null>(null);
   const myRules = ctx.rules.filter((r) => ruleAppliesTo(r, me));
-  const pendingInvites = data?.invites.filter((i) => i.user_id === userId && i.status === "pending") ?? [];
+  const pendingInvites = data?.myInvites ?? [];
   const myTasks = data?.tasks.filter((t) => t.assigned_to === userId) ?? [];
   const openTasks = data?.tasks.filter((t) => t.assigned_to === null) ?? [];
 
@@ -92,7 +100,7 @@ export function ProgramView() {
       {data && pendingInvites.length > 0 && (
         <div className="mb-6 space-y-2">
           {pendingInvites.map((inv) => {
-            const e = data.events.find((x) => x.id === inv.event_id);
+            const e = data.inviteEvents.find((x) => x.id === inv.event_id);
             if (!e) return null;
             const from = ctx.members.find((m) => m.user_id === inv.invited_by)?.display_name ?? "Someone";
             return (

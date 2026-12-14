@@ -81,6 +81,7 @@ export function SlotCard({
               <ActButton
                 run={async () => { await toggleVote(ctx, r.id, mine); await reload(); }}
                 label={mine ? "Remove my vote" : "Vote for this"}
+                disabled={Boolean(blocked)}
                 className={`rounded-full px-2 py-0.5 text-xs ${mine ? "bg-brand-600 text-white" : "bg-zinc-100 text-zinc-600"}`}
               >
                 👍 {count}

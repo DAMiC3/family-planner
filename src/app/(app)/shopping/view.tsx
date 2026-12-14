@@ -86,6 +86,7 @@ export function ShoppingView() {
                   <li key={i.id} className="flex items-center gap-3 py-2.5 text-sm">
                     <ActButton
                       run={async () => { await toggleShoppingItem(ctx, i.id, i.checked); await reload(); }}
+                      disabled={Boolean(blocked)}
                       label={i.checked ? "Untick" : "Tick"}
                       className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border ${
                         i.checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-400 hover:border-brand-500"

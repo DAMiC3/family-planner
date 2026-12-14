@@ -25,7 +25,7 @@ function timeAgo(iso: string) {
 }
 
 export function InboxView() {
-  const { supabase, userId, reloadFamily } = useFamily();
+  const { supabase, userId, reloadFamily, family } = useFamily();
   const router = useRouter();
   const [items, setItems] = useState<Notification[] | null>(null);
 
@@ -58,7 +58,7 @@ export function InboxView() {
       <PageHeader title="Inbox" subtitle="Invites, requests and updates for you" />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
-          <InviteList onAccepted={reloadFamily} />
+          <InviteList onAccepted={reloadFamily} currentFamily={family.name} />
           <Card
             title={`Notifications${unread.length ? ` (${unread.length} new)` : ""}`}
             action={

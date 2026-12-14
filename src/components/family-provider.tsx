@@ -42,6 +42,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async () => {
     if (!session) return;
+    try {
+      await loadInner();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No connection");
+    }
+    async function loadInner() {
+    if (!session) return;
     const supabase = getSupabase();
     const userId = session.user.id;
     const { data: membership, error: mErr } = await supabase
@@ -52,6 +59,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       .limit(1)
       .maybeSingle();
     if (mErr) return setError(mErr.message);
+    if (!membership) setValue(null);
     if (!membership) return router.replace("/onboarding");
 
     const [fam, mem, rules, cars] = await Promise.all([
@@ -62,6 +70,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     ]);
     const err = fam.error ?? mem.error ?? rules.error ?? cars.error;
     if (err) return setError(err.message);
+    setError(null);
     setValue({
       supabase,
       userId,
@@ -72,7 +81,22 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       rules: rules.data!,
       cars: cars.data!,
     });
+    }
   }, [session, router]);
+
+  // Phones suspend apps in the background: refresh when the app comes back or the network returns.
+  useEffect(() => {
+    if (!session) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [session, load]);
 
   useEffect(() => {
     if (loading) return;
@@ -102,9 +126,19 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   if (error) {
     return (
-      <p role="alert" className="m-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
-        Couldn&apos;t load your family: {error}
-      </p>
+      <div role="alert" className="m-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+        <p>Couldn&apos;t load your family: {error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            void load();
+          }}
+          className="mt-3 rounded-lg bg-white px-4 py-2 font-semibold text-red-700 shadow-sm"
+        >
+          Try again
+        </button>
+      </div>
     );
   }
   if (!value) {

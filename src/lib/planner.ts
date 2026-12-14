@@ -123,16 +123,22 @@ export async function leaveFamily(ctx: FamilyContextValue) {
 
 // ---------------------------------------------------------------- events
 
+/** For single-row changes: a house rule or permission can make the database skip the row silently — say so. */
+function checkChanged(res: { error: { message: string } | null; data: unknown[] | null }) {
+  check(res.error);
+  if (!res.data?.length) throw new FieldError("That couldn't be changed — a parent's rule or permission may be stopping it right now.");
+}
+
 /** Let every open screen know the calendar changed (the + sheet lives outside the pages). */
 export function announceChange() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("planner:changed"));
 }
 
 /** Read the shared fields of the event sheet (add + edit). */
-function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | null) {
+function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | null, placeOptional = false) {
   const tz = ctx.family.timezone;
   const title = requiredStr(form, "title", "What");
-  if (!place) throw new FieldError("Add where it is");
+  if (!place && !placeOptional) throw new FieldError("Add where it is");
   const date = isoDate(form, "date");
   if (!date) throw new FieldError("Pick a date");
   const startTime = str(form, "start_time", 5);
@@ -152,9 +158,9 @@ function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | nul
     arrive_by: arriveBy,
     pickup_at: pickupAt,
     title,
-    location: place.name === place.address ? place.address.slice(0, 200) : `${place.name} — ${place.address}`.slice(0, 200),
-    lat: place.lat,
-    lng: place.lng,
+    location: !place ? null : place.name === place.address ? place.address.slice(0, 200) : `${place.name} — ${place.address}`.slice(0, 200),
+    lat: place?.lat ?? null,
+    lng: place?.lng ?? null,
     description: str(form, "description", 2000),
     starts_at: startsAt,
     ends_at: endsAt,
@@ -170,7 +176,8 @@ function driverField(ctx: FamilyContextValue, form: FormData) {
 }
 
 /** Leave time for the default-car deadline: be-there-by minus the drive from my Home. */
-async function leaveByFor(fields: { arrive_by: string | null; starts_at: string; lat: number; lng: number }) {
+async function leaveByFor(fields: { arrive_by: string | null; starts_at: string; lat: number | null; lng: number | null }) {
+  if (fields.lat == null || fields.lng == null) return null;
   try {
     const home = (await loadMyPlaces()).find((p) => p.is_home) ?? null;
     return await estimateLeaveBy(home, { lat: fields.lat, lng: fields.lng }, fields.arrive_by ?? fields.starts_at);
@@ -207,7 +214,7 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
   const isSlot = form.get("kind") === "slot";
   if (isSlot && !ctx.isParent) throw new FieldError("Only parents can add activity slots");
   if (!ctx.isParent && ctx.me.event_permission === "blocked") throw new FieldError("A parent has turned off adding events for you");
-  const fields = eventFields(ctx, form, place);
+  const fields = eventFields(ctx, form, place, isSlot); // activity slots don't need a place
   const closeDate = isoDate(form, "close_date");
   const closeTime = str(form, "close_time", 5);
   if (closeTime && !TIME_RE.test(closeTime)) throw new FieldError("Invalid time");
@@ -249,7 +256,7 @@ export async function updateEvent(
   place: Place | null,
 ) {
   if (!canEditEvent(ctx, event, invites)) throw new FieldError("You can't change this event");
-  const fields = eventFields(ctx, form, place);
+  const fields = eventFields(ctx, form, place, event.kind === "slot");
   const patch: {
     [K in keyof ReturnType<typeof eventFields>]?: ReturnType<typeof eventFields>[K];
   } & { driver_id?: string | null; invitees_can_edit?: boolean; car_id?: string | null; leave_by?: string | null } = { ...fields };
@@ -258,7 +265,7 @@ export async function updateEvent(
   if (event.kind === "slot") patch.assigned_to = null;
   if (ctx.isParent) patch.driver_id = driverField(ctx, form);
   if (ctx.isParent || event.created_by === ctx.userId) patch.invitees_can_edit = form.get("invitees_can_edit") !== "false";
-  check((await ctx.supabase.from("events").update(patch).eq("id", event.id).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("events").update(patch).eq("id", event.id).eq("family_id", ctx.family.id).select("id"));
 
   if (event.kind === "event") {
     const wanted = inviteesField(ctx, form, event.created_by);
@@ -281,7 +288,7 @@ export async function updateEvent(
 /** Parents approve or decline an event a child (or other) asked to add. */
 export async function setEventStatus(ctx: FamilyContextValue, eventId: string, status: "approved" | "declined") {
   if (!ctx.isParent) throw new FieldError("Only parents can approve events");
-  check((await ctx.supabase.from("events").update({ status }).eq("id", eventId).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("events").update({ status }).eq("id", eventId).eq("family_id", ctx.family.id).select("id"));
   announceChange();
 }
 
@@ -311,16 +318,14 @@ export async function setEventPermission(ctx: FamilyContextValue, userId: string
 /** Shift an event's pin on the map (owners, co-owners and parents). */
 export async function moveEventPin(ctx: FamilyContextValue, event: CalendarEvent, lat: number, lng: number) {
   const leave_by = await leaveByFor({ arrive_by: event.arrive_by, starts_at: event.starts_at, lat, lng });
-  check(
-    (await ctx.supabase.from("events").update({ lat, lng, leave_by }).eq("id", event.id).eq("family_id", ctx.family.id)).error,
-  );
+  checkChanged(await ctx.supabase.from("events").update({ lat, lng, leave_by }).eq("id", event.id).eq("family_id", ctx.family.id).select("id"));
   announceChange();
 }
 
 /** Choose the car for an event (parents, or someone a parent allowed). null = no car yet (pin floats). */
 export async function setCar(ctx: FamilyContextValue, eventId: string, carId: string | null) {
   if (!ctx.canAssignCars) throw new FieldError("A parent has to give you permission to choose cars");
-  check((await ctx.supabase.from("events").update({ car_id: carId }).eq("id", eventId).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("events").update({ car_id: carId }).eq("id", eventId).eq("family_id", ctx.family.id).select("id"));
   announceChange();
 }
 
@@ -389,14 +394,12 @@ export async function setCanAssignCars(ctx: FamilyContextValue, userId: string, 
 /** Parents: pick who drives to an event (null = no driver). */
 export async function setDriver(ctx: FamilyContextValue, eventId: string, driverId: string | null) {
   if (!ctx.isParent) throw new FieldError("Only parents can assign drivers");
-  check(
-    (await ctx.supabase.from("events").update({ driver_id: driverId }).eq("id", eventId).eq("family_id", ctx.family.id)).error,
-  );
+  checkChanged(await ctx.supabase.from("events").update({ driver_id: driverId }).eq("id", eventId).eq("family_id", ctx.family.id).select("id"));
   announceChange();
 }
 
 export async function deleteEvent(ctx: FamilyContextValue, id: string) {
-  check((await ctx.supabase.from("events").delete().eq("id", id).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("events").delete().eq("id", id).eq("family_id", ctx.family.id).select("id"));
   announceChange();
 }
 
@@ -419,9 +422,7 @@ export async function addTask(ctx: FamilyContextValue, form: FormData) {
 }
 
 export async function toggleTask(ctx: FamilyContextValue, id: string, done: boolean) {
-  check(
-    (
-      await ctx.supabase
+  checkChanged(await ctx.supabase
         .from("tasks")
         .update(
           done
@@ -429,13 +430,11 @@ export async function toggleTask(ctx: FamilyContextValue, id: string, done: bool
             : { completed_at: new Date().toISOString(), completed_by: ctx.userId },
         )
         .eq("id", id)
-        .eq("family_id", ctx.family.id)
-    ).error,
-  );
+        .eq("family_id", ctx.family.id).select("id"));
 }
 
 export async function deleteTask(ctx: FamilyContextValue, id: string) {
-  check((await ctx.supabase.from("tasks").delete().eq("id", id).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("tasks").delete().eq("id", id).eq("family_id", ctx.family.id).select("id"));
 }
 
 // ---------------------------------------------------------------- shopping
@@ -477,26 +476,19 @@ export async function setCheckersLink(ctx: FamilyContextValue, id: string, url: 
   if (trimmed && (!CHECKERS_RE.test(trimmed) || trimmed.length > 500)) {
     throw new FieldError("Paste a link that starts with https://www.checkers.co.za/");
   }
-  check(
-    (
-      await ctx.supabase
+  checkChanged(await ctx.supabase
         .from("shopping_items")
         .update({ checkers_url: trimmed || null })
         .eq("id", id)
-        .eq("family_id", ctx.family.id)
-    ).error,
-  );
+        .eq("family_id", ctx.family.id).select("id"));
 }
 
 export async function toggleShoppingItem(ctx: FamilyContextValue, id: string, checked: boolean) {
-  check(
-    (await ctx.supabase.from("shopping_items").update({ checked: !checked }).eq("id", id).eq("family_id", ctx.family.id))
-      .error,
-  );
+  checkChanged(await ctx.supabase.from("shopping_items").update({ checked: !checked }).eq("id", id).eq("family_id", ctx.family.id).select("id"));
 }
 
 export async function deleteShoppingItem(ctx: FamilyContextValue, id: string) {
-  check((await ctx.supabase.from("shopping_items").delete().eq("id", id).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("shopping_items").delete().eq("id", id).eq("family_id", ctx.family.id).select("id"));
 }
 
 export async function clearCheckedItems(ctx: FamilyContextValue, listId: string) {
@@ -534,7 +526,7 @@ export async function addMeal(ctx: FamilyContextValue, form: FormData) {
 }
 
 export async function deleteMeal(ctx: FamilyContextValue, id: string) {
-  check((await ctx.supabase.from("meals").delete().eq("id", id).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("meals").delete().eq("id", id).eq("family_id", ctx.family.id).select("id"));
 }
 
 // ---------------------------------------------------------------- activity slots
@@ -553,7 +545,7 @@ export async function addRequest(ctx: FamilyContextValue, eventId: string, form:
 }
 
 export async function deleteRequest(ctx: FamilyContextValue, id: string) {
-  check((await ctx.supabase.from("activity_requests").delete().eq("id", id).eq("family_id", ctx.family.id)).error);
+  checkChanged(await ctx.supabase.from("activity_requests").delete().eq("id", id).eq("family_id", ctx.family.id).select("id"));
 }
 
 export async function toggleVote(ctx: FamilyContextValue, requestId: string, voted: boolean) {
@@ -565,10 +557,7 @@ export async function toggleVote(ctx: FamilyContextValue, requestId: string, vot
 
 export async function chooseRequest(ctx: FamilyContextValue, eventId: string, requestId: string | null) {
   if (!ctx.isParent) throw new FieldError("Only parents can decide");
-  check(
-    (await ctx.supabase.from("events").update({ chosen_request_id: requestId }).eq("id", eventId).eq("family_id", ctx.family.id))
-      .error,
-  );
+  checkChanged(await ctx.supabase.from("events").update({ chosen_request_id: requestId }).eq("id", eventId).eq("family_id", ctx.family.id).select("id"));
 }
 
 // ---------------------------------------------------------------- rules (parents)

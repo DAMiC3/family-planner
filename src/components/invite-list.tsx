@@ -9,7 +9,14 @@ import { getSupabase } from "@/lib/supabase/client";
 import type { MyInvite } from "@/lib/supabase/types";
 
 /** Pending invites sent to the signed-in user's email address. */
-export function InviteList({ onAccepted }: { onAccepted: () => void | Promise<void> }) {
+export function InviteList({
+  onAccepted,
+  currentFamily,
+}: {
+  onAccepted: () => void | Promise<void>;
+  /** Name of the family you're already in — you can only be in one family at a time. */
+  currentFamily?: string;
+}) {
   const [invites, setInvites] = useState<MyInvite[] | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +40,15 @@ export function InviteList({ onAccepted }: { onAccepted: () => void | Promise<vo
           <p className="font-medium">
             ✉️ {inv.invited_by_name ?? "Someone"} invited you to join <strong>{inv.family_name}</strong> as <RoleBadge role={inv.role} />
           </p>
+          {currentFamily ? (
+            <p className="mt-2 text-muted">
+              You&apos;re already in <strong>{currentFamily}</strong>. To join this family instead, leave {currentFamily} first
+              (menu → Family &amp; invites → Leave), then accept here.
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" maxLength={50} className="min-w-0 flex-1" aria-label="Your name" />
-            <Button
+            {!currentFamily && <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" maxLength={50} className="min-w-0 flex-1" aria-label="Your name" />}
+            {!currentFamily && <Button
               onClick={async () => {
                 setError(null);
                 try {
@@ -48,7 +61,7 @@ export function InviteList({ onAccepted }: { onAccepted: () => void | Promise<vo
               }}
             >
               Accept
-            </Button>
+            </Button>}
             <Button
               variant="ghost"
               onClick={async () => {
