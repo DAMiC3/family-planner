@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-/** Meals now live in the calendar. */
-export default function MealsRedirect() {
+/** "My program" is now the Calendar tab; kept so old links and home-screen installs still open. */
+export default function ProgramRedirect() {
   const router = useRouter();
   useEffect(() => router.replace("/calendar"), [router]);
   return null;

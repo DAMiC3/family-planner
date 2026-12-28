@@ -83,7 +83,7 @@ export function InboxView() {
                       className="flex-1 text-left"
                       onClick={async () => {
                         if (!n.read_at) await markRead([n.id]);
-                        if (n.url) router.push(n.url.replace(/\/$/, "") || "/program");
+                        if (n.url) router.push(n.url.replace(/\/$/, "") || "/calendar");
                         else void load();
                       }}
                     >

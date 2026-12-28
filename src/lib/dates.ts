@@ -79,3 +79,21 @@ export function isValidTimeZone(tz: string): boolean {
     return false;
   }
 }
+
+/** Minutes since midnight (in `timeZone`) for an instant. */
+export function minutesInZone(iso: string, timeZone: string): number {
+  const p = partsInZone(new Date(iso), timeZone);
+  return p.h * 60 + p.min;
+}
+
+/** First day (YYYY-MM-DD) of the month containing `isoDate`. */
+export function startOfMonth(isoDate: string): string {
+  return `${isoDate.slice(0, 7)}-01`;
+}
+
+/** Same day-of-month `n` months later (clamped to the month's length). */
+export function addMonths(isoDate: string, n: number): string {
+  const [y, m] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + n, 1));
+  return dt.toISOString().slice(0, 10);
+}

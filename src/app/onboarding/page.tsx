@@ -26,10 +26,10 @@ export default function OnboardingPage() {
       .from("family_members")
       .select("family_id", { count: "exact", head: true })
       .eq("user_id", session.user.id)
-      .then(({ count }) => (count ? router.replace("/program") : setChecked(true)));
+      .then(({ count }) => (count ? router.replace("/calendar") : setChecked(true)));
   }, [loading, session, router]);
 
-  const done = async () => router.replace("/program");
+  const done = async () => router.replace("/calendar");
 
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-16">

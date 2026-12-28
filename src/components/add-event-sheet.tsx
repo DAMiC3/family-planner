@@ -70,6 +70,8 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSlot, setIsSlot] = useState(false);
+  const [mode, setMode] = useState<"view" | "edit">("edit");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
   const blocked = ctx.blockedBy("events");
   const eventInvites = event ? invites.filter((i) => i.event_id === event.id) : [];
   const myInvite = eventInvites.find((i) => i.user_id === ctx.userId);
@@ -81,6 +83,8 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the form each time the sheet opens
     setPlace(event ? placeOf(event) : initialPlace);
     setIsSlot(event?.kind === "slot");
+    setMode(event ? "view" : "edit");
+    setVisibility(event?.visibility ?? "public");
     setError(null);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -112,7 +116,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
 
   const addBlocked = !event && !ctx.isParent && ctx.me.event_permission === "blocked";
   const needsApproval = !ctx.isParent && ctx.me.event_permission === "approval";
-  const title = event ? (editable ? "Edit event" : "Event") : "Add to calendar";
+  const title = !event ? "Add to calendar" : mode === "edit" ? "Edit event" : event.kind === "slot" ? "Activity slot" : "Event";
   const invitable = ctx.members.filter((m) => m.user_id !== (event?.created_by ?? ctx.userId));
   const canChangeSharing = !event || ctx.isParent || event.created_by === ctx.userId;
 
@@ -127,54 +131,56 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
           <span className="w-4" />
         </div>
 
-        {/* Things anyone looking at the event may need to act on */}
-        {event && (event.status !== "approved" || (myInvite && myInvite.status !== "accepted")) && (
-          <div className="flex flex-col gap-2 border-b border-line/70 bg-zinc-50 px-5 py-3">
-            {event.status !== "approved" && (
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge event={event} />
-                <span className="text-sm text-muted">Added by {owner?.display_name ?? "someone"}</span>
-                {ctx.isParent && (
-                  <div className="ml-auto flex gap-2">
-                    <Button className="px-4 py-2" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "approved"))}>
-                      Approve
-                    </Button>
-                    {event.status === "pending" && (
-                      <Button variant="ghost" className="px-4 py-2" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "declined"))}>
-                        Decline
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            {myInvite && myInvite.status !== "accepted" && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[15px] font-medium">
-                  {myInvite.status === "declined" ? "📨 You declined this invite" : "📨 You're invited"}
-                </span>
-                <div className="ml-auto flex gap-2">
-                  <Button className="px-4 py-2" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "accepted"))}>
-                    Accept
-                  </Button>
-                  {myInvite.status === "pending" && (
-                    <Button variant="ghost" className="px-4 py-2" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "declined"))}>
-                      Decline
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         {!event && (blocked || addBlocked) ? (
           <p className="p-6 text-[15px]">
             🔒 {addBlocked ? "A parent has turned off adding events for you." : "A parent has paused adding to the calendar for you right now."}
             {blocked?.note ? ` “${blocked.note}”` : ""}
           </p>
-        ) : event && !editable ? (
-          <EventSummary event={event} invites={eventInvites} />
+        ) : event && mode === "view" ? (
+          <>
+            <EventSummary event={event} invites={eventInvites} />
+            <div className="flex flex-wrap gap-2 border-t border-line/70 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {ctx.isParent && event.status !== "approved" && (
+                <>
+                  <Button className="flex-1" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "approved"))}>
+                    Approve
+                  </Button>
+                  {event.status === "pending" && (
+                    <Button variant="ghost" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "declined"))}>
+                      Don&apos;t approve
+                    </Button>
+                  )}
+                </>
+              )}
+              {editable && (
+                <Button variant={ctx.isParent && event.status !== "approved" ? "ghost" : "primary"} className="flex-1" onClick={() => setMode("edit")}>
+                  Edit
+                </Button>
+              )}
+              {myInvite?.status === "accepted" && (
+                <Button
+                  variant="danger"
+                  className={editable ? "" : "flex-1"}
+                  disabled={pending}
+                  onClick={() => {
+                    if (confirm(`Decline "${event.title}"?`)) void run(() => respondToInvite(ctx, event.id, "declined"));
+                  }}
+                >
+                  Decline
+                </Button>
+              )}
+              {myInvite?.status === "declined" && (
+                <Button variant="ghost" className="flex-1" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "accepted"))}>
+                  I&apos;m going after all
+                </Button>
+              )}
+              {!editable && !myInvite && !(ctx.isParent && event.status !== "approved") && (
+                <Button variant="ghost" className="flex-1" onClick={onClose}>
+                  Close
+                </Button>
+              )}
+            </div>
+          </>
         ) : (
           <form key={event?.id ?? "new"} onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 overflow-y-auto px-5 pt-4">
@@ -194,6 +200,60 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                   </Field>
                 </div>
                 <LocationPicker value={place} onChange={setPlace} />
+
+                {!isSlot && canChangeSharing && (
+                  <div>
+                    <input type="hidden" name="visibility" value={visibility} />
+                    <div className="grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
+                      {(["public", "private"] as const).map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setVisibility(v)}
+                          className={`rounded-lg py-2 ${visibility === v ? "bg-white shadow" : "text-muted"}`}
+                        >
+                          {v === "public" ? "🌍 Public" : "🔒 Private"}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted">
+                      {visibility === "public" ? "Everyone in the family can see it." : "Only the people you invite can see it."}
+                    </p>
+                  </div>
+                )}
+
+                {!isSlot && (
+                  <div>
+                    <p className="mb-2 text-sm font-semibold">Invite</p>
+                    <div className="flex flex-wrap gap-2">
+                      {invitable.map((m) => {
+                        const inv = eventInvites.find((i) => i.user_id === m.user_id);
+                        return (
+                          <label
+                            key={m.user_id}
+                            className="flex cursor-pointer items-center gap-2 rounded-full border border-line py-1 pr-3 pl-1 text-[15px] has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white"
+                          >
+                            <input type="checkbox" name="invitees" value={m.user_id} defaultChecked={Boolean(inv)} className="sr-only" />
+                            <Avatar name={m.display_name} color={m.color} />
+                            {m.display_name}
+                            {inv?.status === "declined" && <span className="text-xs opacity-70">(declined)</span>}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {canChangeSharing && (
+                      <Select
+                        name="invitees_can_edit"
+                        defaultValue={event && !event.invitees_can_edit ? "false" : "true"}
+                        aria-label="What invitees can do"
+                        className="mt-2"
+                      >
+                        <option value="true">Invited people can change it too</option>
+                        <option value="false">Invited people can only see it</option>
+                      </Select>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 border-t border-line/70">
@@ -207,29 +267,6 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                         </option>
                       ))}
                     </Select>
-                  </More>
-                )}
-                {!isSlot && (
-                  <More icon="👥" title={`Invite people${eventInvites.length ? ` (${eventInvites.length})` : ""}`}>
-                    <div className="flex flex-col gap-2">
-                      {invitable.map((m) => {
-                        const inv = eventInvites.find((i) => i.user_id === m.user_id);
-                        return (
-                          <label key={m.user_id} className="flex items-center gap-3 text-[15px]">
-                            <input type="checkbox" name="invitees" value={m.user_id} defaultChecked={Boolean(inv)} className="h-5 w-5 accent-brand-600" />
-                            <Avatar name={m.display_name} color={m.color} />
-                            <span className="flex-1">{m.display_name}</span>
-                            {inv && <span className="text-xs text-muted">{inv.status}</span>}
-                          </label>
-                        );
-                      })}
-                    </div>
-                    {canChangeSharing && (
-                      <Select name="invitees_can_edit" defaultValue={event && !event.invitees_can_edit ? "false" : "true"} aria-label="What invitees can do">
-                        <option value="true">Invitees who accept can change it (shared)</option>
-                        <option value="false">Invitees can only view it</option>
-                      </Select>
-                    )}
                   </More>
                 )}
                 {!isSlot && (
@@ -326,6 +363,11 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                   Delete
                 </Button>
               )}
+              {event && (
+                <Button variant="ghost" disabled={pending} onClick={() => setMode("view")}>
+                  Cancel
+                </Button>
+              )}
               <Button type="submit" disabled={pending} className="flex-1">
                 {pending ? "Saving…" : "Save"}
               </Button>
@@ -342,20 +384,32 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
   );
 }
 
-/** Read-only view for people who can't change the event. */
+/** The event's details (shown first when you tap an event). */
 function EventSummary({ event, invites }: { event: CalendarEvent; invites: EventInvite[] }) {
   const ctx = useFamily();
   const tz = ctx.family.timezone;
   const name = (id: string | null) => ctx.members.find((m) => m.user_id === id)?.display_name;
+  const going = invites.filter((i) => i.status !== "declined");
+  const declined = invites.filter((i) => i.status === "declined");
   return (
-    <div className="flex flex-col gap-3 overflow-y-auto px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[15px]">
-      <h3 className="text-xl font-semibold">{event.title}</h3>
+    <div className="flex flex-col gap-3 overflow-y-auto px-5 py-5 text-[15px]">
+      <div>
+        <h3 className="text-2xl font-bold leading-tight">{event.title}</h3>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <StatusBadge event={event} />
+          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-700">
+            {event.visibility === "private" ? "🔒 PRIVATE" : "🌍 PUBLIC"}
+          </span>
+        </div>
+      </div>
       <p>
         🗓️ {formatDay(dateInZone(new Date(event.starts_at), tz), { weekday: "long" })}
         {event.all_day ? " · all day" : ` · ${formatTime(event.starts_at, tz)}${event.ends_at ? `–${formatTime(event.ends_at, tz)}` : ""}`}
       </p>
       {event.location && <p>📍 {shortAddress(event.location)}</p>}
-      <p>👤 {name(event.assigned_to) ?? "Everyone"}</p>
+      {event.assigned_to && <p>👤 For {name(event.assigned_to) ?? "a former member"}</p>}
+      {going.length > 0 && <p>👥 Going: {going.map((i) => name(i.user_id) ?? "?").join(", ")}{!event.invitees_can_edit && " · they can only view"}</p>}
+      {declined.length > 0 && <p className="text-muted">🙅 Declined: {declined.map((i) => name(i.user_id) ?? "?").join(", ")}</p>}
       {event.arrive_by && <p>⏱️ Be there by {formatTime(event.arrive_by, tz)}</p>}
       {event.pickup_at && <p>↩️ Pick up at {formatTime(event.pickup_at, tz)}</p>}
       {event.lat != null && (
@@ -368,14 +422,8 @@ function EventSummary({ event, invites }: { event: CalendarEvent; invites: Event
           Open in Google Maps
         </a>
       )}
-      {invites.length > 0 && (
-        <p>
-          👥 {invites.map((i) => `${name(i.user_id) ?? "?"} (${i.status})`).join(", ")}
-          {!event.invitees_can_edit && " · view only"}
-        </p>
-      )}
       {event.description && <p className="whitespace-pre-wrap text-muted">📝 {event.description}</p>}
-      <p className="text-sm text-muted">Added by {name(event.created_by) ?? "a former member"} · only they{event.invitees_can_edit ? ", people who accepted an invite" : ""} and parents can change it.</p>
+      <p className="text-sm text-muted">Added by {name(event.created_by) ?? "a former member"}</p>
     </div>
   );
 }

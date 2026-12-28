@@ -14,9 +14,9 @@ import { channelName, getSupabase } from "@/lib/supabase/client";
 type Tab = { href: string; label: string; short: string; icon: React.ReactNode };
 
 const BASE_TABS: Tab[] = [
-  { href: "/program", label: "My program", short: "Program", icon: "📋" },
-  { href: "/map", label: "Map", short: "Map", icon: <PinIcon size={24} /> },
   { href: "/calendar", label: "Calendar", short: "Calendar", icon: "📅" },
+  { href: "/map", label: "Map", short: "Map", icon: <PinIcon size={24} /> },
+  { href: "/meals", label: "Meals", short: "Meals", icon: "🍽️" },
   { href: "/tasks", label: "Tasks", short: "Tasks", icon: "✅" },
 ];
 

@@ -1,192 +1,186 @@
 "use client";
 
-import { useState } from "react";
-import { ActButton, ActionForm, Button } from "@/components/action-form";
-import { useFamily } from "@/components/family-provider";
+import { useEffect, useState } from "react";
 import { EventSheet, StatusBadge } from "@/components/add-event-sheet";
+import { DayView, eventColor } from "@/components/calendar/day-view";
+import { MonthView } from "@/components/calendar/month-view";
+import { useFamily } from "@/components/family-provider";
 import { SlotCard } from "@/components/slot-card";
-import { Avatar, Input, PageHeader, Select, Skeleton } from "@/components/ui";
-import { addDays, dateInZone, formatDay, formatTime, startOfWeek, todayInZone, zonedLocalToUtcIso } from "@/lib/dates";
+import { Skeleton } from "@/components/ui";
+import { addDays, addMonths, dateInZone, formatDay, formatTime, startOfMonth, startOfWeek, todayInZone, zonedLocalToUtcIso } from "@/lib/dates";
 import { check } from "@/lib/form";
 import { shortAddress } from "@/lib/geo";
-import { MEAL_TYPES, addMeal, deleteMeal, setEventStatus } from "@/lib/planner";
-import type { CalendarEvent } from "@/lib/supabase/types";
+import { isDull, isMine } from "@/lib/participants";
 import { loadSlotExtras } from "@/lib/slot-data";
+import type { CalendarEvent } from "@/lib/supabase/types";
 import { useFamilyQuery } from "@/lib/use-family-query";
 
-const MEAL_ICON: Record<string, string> = { breakfast: "🥣", lunch: "🥪", dinner: "🍽️", snack: "🍎" };
+type View = "month" | "day";
+const MINE_KEY = "fp.calendar.mineOnly";
 
-/** The family's week: events, activity slots and meals, day by day. */
+/** Apple-style family calendar: Month and Day views, "All" or "Only mine". */
 export function CalendarView() {
   const ctx = useFamily();
-  const { family, members } = ctx;
+  const { family, members, userId } = ctx;
   const tz = family.timezone;
   const today = todayInZone(tz);
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(today));
-  const [mealDay, setMealDay] = useState<string | null>(null);
+  const [view, setView] = useState<View>("month");
+  const [selected, setSelected] = useState(today);
+  const [mineOnly, setMineOnly] = useState(false);
   const [openEvent, setOpenEvent] = useState<CalendarEvent | null>(null);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const blockedMeals = ctx.blockedBy("meals");
+  const [openSlot, setOpenSlot] = useState<string | null>(null);
+  const month = startOfMonth(selected);
 
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore the saved toggle once
+      setMineOnly(localStorage.getItem(MINE_KEY) === "1");
+    } catch {
+      /* private mode */
+    }
+  }, []);
+  const setMine = (v: boolean) => {
+    setMineOnly(v);
+    try {
+      localStorage.setItem(MINE_KEY, v ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
+  };
+
+  // Load the whole visible month grid (6 weeks), which also covers the day view.
+  const gridStart = startOfWeek(month);
+  const gridEnd = addDays(gridStart, 42);
   const { data, error, reload } = useFamilyQuery(
     async (c) => {
-      const [events, meals] = await Promise.all([
-        c.supabase
-          .from("events")
-          .select("*")
-          .eq("family_id", family.id)
-          .gte("starts_at", zonedLocalToUtcIso(weekStart, tz))
-          .lt("starts_at", zonedLocalToUtcIso(addDays(weekStart, 7), tz))
-          .order("starts_at"),
-        c.supabase.from("meals").select("*").eq("family_id", family.id).gte("date", weekStart).lte("date", addDays(weekStart, 6)),
-      ]);
-      check(events.error);
-      check(meals.error);
-      return { events: events.data!, meals: meals.data!, ...(await loadSlotExtras(c, events.data!)) };
+      const res = await c.supabase
+        .from("events")
+        .select("*")
+        .eq("family_id", family.id)
+        .gte("starts_at", zonedLocalToUtcIso(gridStart, tz))
+        .lt("starts_at", zonedLocalToUtcIso(gridEnd, tz))
+        .order("starts_at");
+      check(res.error);
+      return { events: res.data!, ...(await loadSlotExtras(c, res.data!)) };
     },
-    [weekStart, tz],
-    ["events", "meals", "activity_requests", "activity_votes", "event_invites"],
+    [gridStart, gridEnd, tz],
+    ["events", "event_invites", "activity_requests", "activity_votes"],
   );
 
-  const memberById = new Map(members.map((m) => [m.user_id, m]));
+  const invites = data?.invites ?? [];
+  const shown = (data?.events ?? []).filter((e) => !mineOnly || isMine(e, invites, userId));
+  const dayEvents = shown.filter((e) => dateInZone(new Date(e.starts_at), tz) === selected);
+  const open = (e: CalendarEvent) => (e.kind === "slot" ? setOpenSlot(e.id) : setOpenEvent(e));
+  const slot = data?.events.find((e) => e.id === openSlot) ?? null;
+
+  const step = (dir: 1 | -1) => setSelected(view === "month" ? addMonths(selected, dir) : addDays(selected, dir));
+  const heading =
+    view === "month"
+      ? new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}T12:00:00Z`))
+      : formatDay(selected, { weekday: "long", year: "numeric" });
 
   return (
-    <>
-      <div className="flex flex-wrap items-end justify-between gap-x-3">
-        <PageHeader title="Calendar" subtitle={`Week of ${formatDay(weekStart, { weekday: undefined })}`} />
-        <div className="mb-6 flex gap-1">
-          <Button variant="ghost" className="px-3 py-2" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Previous week">‹</Button>
-          <Button variant="ghost" className="px-3 py-2" onClick={() => setWeekStart(startOfWeek(today))}>Today</Button>
-          <Button variant="ghost" className="px-3 py-2" onClick={() => setWeekStart(addDays(weekStart, 7))} aria-label="Next week">›</Button>
-        </div>
+    <div>
+      {/* Header */}
+      <div className="mb-3 flex items-center gap-2">
+        <button type="button" onClick={() => step(-1)} className="tap h-9 w-9 rounded-full text-2xl text-red-500" aria-label="Previous">
+          ‹
+        </button>
+        <h1 className="min-w-0 flex-1 truncate text-center text-xl font-bold">{heading}</h1>
+        <button type="button" onClick={() => step(1)} className="tap h-9 w-9 rounded-full text-2xl text-red-500" aria-label="Next">
+          ›
+        </button>
       </div>
-      {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+      <div className="mb-3 flex items-center gap-2">
+        <div className="grid flex-1 grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
+          {(["month", "day"] as View[]).map((v) => (
+            <button key={v} type="button" onClick={() => setView(v)} className={`rounded-lg py-1.5 ${view === v ? "bg-white shadow" : "text-muted"}`}>
+              {v === "month" ? "Month" : "Day"}
+            </button>
+          ))}
+        </div>
+        <div className="grid flex-1 grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
+          <button type="button" onClick={() => setMine(false)} className={`rounded-lg py-1.5 ${!mineOnly ? "bg-white shadow" : "text-muted"}`}>
+            All
+          </button>
+          <button type="button" onClick={() => setMine(true)} className={`rounded-lg py-1.5 ${mineOnly ? "bg-white shadow" : "text-muted"}`}>
+            Only mine
+          </button>
+        </div>
+        {selected !== today && (
+          <button type="button" onClick={() => setSelected(today)} className="tap shrink-0 text-sm font-semibold text-red-500">
+            Today
+          </button>
+        )}
+      </div>
+
+      {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
       {!data ? (
         <Skeleton />
-      ) : (
-        <div className="space-y-3">
-          {days.map((day) => {
-            const events = data.events.filter((e) => dateInZone(new Date(e.starts_at), tz) === day);
-            const meals = data.meals
-              .filter((m) => m.date === day)
-              .sort((a, b) => MEAL_TYPES.indexOf(a.meal_type) - MEAL_TYPES.indexOf(b.meal_type));
-            const isToday = day === today;
-            return (
-              <section key={day} className={`rounded-2xl border p-4 ${isToday ? "border-ink" : "border-line/70"}`}>
-                <h2 className="mb-2 flex items-baseline gap-2">
-                  <span className="text-lg font-semibold">{formatDay(day, { weekday: "long", month: undefined, day: undefined })}</span>
-                  <span className="text-sm text-muted">{formatDay(day, { weekday: undefined })}</span>
-                  {isToday && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white">TODAY</span>}
-                </h2>
-
-                {events.length === 0 && meals.length === 0 && <p className="text-[15px] text-muted">Nothing planned</p>}
-
-                <ul className="space-y-2">
-                  {events.map((e) => {
-                    if (e.kind === "slot") {
-                      return (
-                        <li key={e.id}>
-                          <SlotCard slot={e} requests={data.requests.filter((r) => r.event_id === e.id)} votes={data.votes} ctx={ctx} reload={reload} />
-                        </li>
-                      );
-                    }
-                    const who = e.assigned_to ? memberById.get(e.assigned_to) : undefined;
-                    const driver = e.driver_id ? memberById.get(e.driver_id) : undefined;
-                    const invited = data.invites.filter((i) => i.event_id === e.id && i.status !== "declined");
-                    return (
-                      <li key={e.id} className={e.status === "declined" ? "opacity-50" : ""}>
-                        <button type="button" onClick={() => setOpenEvent(e)} className="flex w-full items-start gap-3 text-left">
-                          <span className="w-12 shrink-0 pt-0.5 text-sm font-semibold tabular-nums">
-                            {e.all_day ? "All day" : formatTime(e.starts_at, tz)}
+      ) : view === "month" ? (
+        <>
+          <MonthView month={month} selected={selected} events={shown} invites={invites} onSelect={setSelected} />
+          {/* The selected day's events, Apple-style list */}
+          <div className="mt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="font-semibold">{selected === today ? "Today" : formatDay(selected, { weekday: "long" })}</h2>
+              <button type="button" onClick={() => setView("day")} className="tap text-sm font-semibold text-red-500">
+                Open day
+              </button>
+            </div>
+            {dayEvents.length === 0 ? (
+              <p className="py-4 text-center text-[15px] text-muted">No events</p>
+            ) : (
+              <ul className="divide-y divide-line/60 rounded-2xl border border-line/70">
+                {dayEvents.map((e) => {
+                  const dull = isDull(e, invites, userId);
+                  const color = dull ? "#d4d4d8" : eventColor(e, invites, members);
+                  return (
+                    <li key={e.id}>
+                      <button type="button" onClick={() => open(e)} className={`flex w-full items-stretch gap-3 px-3 py-2.5 text-left ${dull ? "text-zinc-400" : ""}`}>
+                        <span className="w-12 shrink-0 text-sm tabular-nums">
+                          {e.all_day ? "all-day" : formatTime(e.starts_at, tz)}
+                          {!e.all_day && e.ends_at && <span className="block text-xs text-muted">{formatTime(e.ends_at, tz)}</span>}
+                        </span>
+                        <span className="w-1 shrink-0 rounded-full" style={{ background: color }} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">
+                            {e.visibility === "private" ? "🔒 " : ""}
+                            {e.kind === "slot" ? "✨ " : ""}
+                            {e.title}
                           </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="font-medium">
-                              {e.title} <StatusBadge event={e} />
-                            </p>
-                            {e.location && <p className="truncate text-sm text-muted">📍 {shortAddress(e.location)}</p>}
-                            {e.lat != null && e.status === "approved" && (
-                              <p className="text-sm text-muted">{driver ? `🚗 ${driver.display_name}` : <span className="text-brand-600">🚗 Needs a driver</span>}</p>
-                            )}
-                            {invited.length > 0 && (
-                              <p className="text-sm text-muted">
-                                👥 {invited.map((i) => memberById.get(i.user_id)?.display_name).filter(Boolean).join(", ")}
-                              </p>
-                            )}
-                          </div>
-                          {who && <Avatar name={who.display_name} color={who.color} />}
-                        </button>
-                        {ctx.isParent && e.status !== "approved" && (
-                          <div className="mt-2 flex gap-2 pl-[60px]">
-                            <ActButton
-                              run={() => setEventStatus(ctx, e.id, "approved")}
-                              label="Approve"
-                              className="rounded-full bg-brand-600 px-3 py-1 text-sm font-semibold text-white"
-                            >
-                              Approve
-                            </ActButton>
-                            {e.status === "pending" && (
-                              <ActButton run={() => setEventStatus(ctx, e.id, "declined")} label="Decline" className="rounded-full border border-line px-3 py-1 text-sm font-semibold">
-                                Decline
-                              </ActButton>
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                          {e.location && <span className="block truncate text-sm text-muted">{shortAddress(e.location)}</span>}
+                          {e.status !== "approved" && <StatusBadge event={e} />}
+                          {e.driver_id === userId && <span className="text-xs font-semibold text-brand-600">🚗 You drive</span>}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </>
+      ) : (
+        <DayView day={selected} events={dayEvents} invites={invites} mineOnly={mineOnly} onOpen={open} />
+      )}
 
-                {(meals.length > 0 || !blockedMeals) && (
-                  <div className={`${events.length ? "mt-3 border-t border-line/60 pt-3" : "mt-1"}`}>
-                    <ul className="space-y-1">
-                      {meals.map((m) => (
-                        <li key={m.id} className="flex items-center gap-2 text-[15px]">
-                          <span aria-hidden>{MEAL_ICON[m.meal_type]}</span>
-                          <span className="w-20 shrink-0 text-sm capitalize text-muted">{m.meal_type}</span>
-                          <span className="flex-1">{m.title}</span>
-                          {!blockedMeals && (
-                            <ActButton run={async () => { await deleteMeal(ctx, m.id); await reload(); }} label="Remove meal" className="px-1 text-muted hover:text-red-600">
-                              ✕
-                            </ActButton>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                    {!blockedMeals &&
-                      (mealDay === day ? (
-                        <ActionForm
-                          onSubmit={async (f) => {
-                            await addMeal(ctx, f);
-                            setMealDay(null);
-                            await reload();
-                          }}
-                          submitLabel="Add"
-                          className="mt-2 flex flex-wrap gap-2"
-                        >
-                          <input type="hidden" name="date" value={day} />
-                          <Select name="meal_type" defaultValue="dinner" className="w-auto py-2" aria-label="Meal">
-                            {MEAL_TYPES.map((t) => (
-                              <option key={t} value={t}>
-                                {t[0].toUpperCase() + t.slice(1)}
-                              </option>
-                            ))}
-                          </Select>
-                          <Input name="title" required maxLength={200} placeholder="Spaghetti" className="min-w-0 flex-1 py-2" aria-label="What's cooking" autoFocus />
-                        </ActionForm>
-                      ) : (
-                        <button type="button" onClick={() => setMealDay(day)} className="tap mt-1 text-sm font-semibold text-ink underline underline-offset-2">
-                          + Meal
-                        </button>
-                      ))}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-          <p className="pt-2 text-center text-sm text-muted">Tap an event to open it · tap the red + to add one.</p>
+      <EventSheet open={openEvent !== null} event={openEvent} invites={invites} onClose={() => setOpenEvent(null)} />
+
+      {slot && data && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label={slot.title}>
+          <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
+            <div className="mb-3 flex justify-between">
+              <button type="button" onClick={() => setOpenSlot(null)} aria-label="Close">
+                ✕
+              </button>
+              <span className="font-semibold">Activity slot</span>
+              <span className="w-4" />
+            </div>
+            <SlotCard slot={slot} requests={data.requests.filter((r) => r.event_id === slot.id)} votes={data.votes} ctx={ctx} reload={reload} />
+          </div>
         </div>
       )}
-      <EventSheet open={openEvent !== null} event={openEvent} invites={data?.invites ?? []} onClose={() => setOpenEvent(null)} />
-    </>
+    </div>
   );
 }

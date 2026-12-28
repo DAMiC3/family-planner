@@ -31,7 +31,7 @@ export function LoginForm() {
   const router = useRouter();
 
   useEffect(() => {
-    if (session) router.replace("/program");
+    if (session) router.replace("/calendar");
   }, [session, router]);
 
   function switchMode(m: Mode) {
@@ -73,7 +73,7 @@ export function LoginForm() {
     await run(async () => {
       const { error } = await getSupabase().auth.verifyOtp({ email, token, type: "email" });
       if (error) throw new Error(error.message.includes("expired") || error.message.includes("invalid") ? "That code is wrong or has expired. Send a new one." : error.message);
-      router.replace("/program");
+      router.replace("/calendar");
     });
   }
 
@@ -89,7 +89,7 @@ export function LoginForm() {
       if (mode === "password") {
         const { error } = await supabase.auth.signInWithPassword({ email: addr, password });
         if (error) throw error;
-        router.replace("/program");
+        router.replace("/calendar");
         return;
       }
       const { data, error } = await supabase.auth.signUp({ email: addr, password });

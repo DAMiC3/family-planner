@@ -233,6 +233,7 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
       driver_id: ctx.isParent ? driverField(ctx, form) : null,
       car_id: ctx.canAssignCars && !isSlot ? carField(ctx, form) : null,
       invitees_can_edit: form.get("invitees_can_edit") !== "false",
+      visibility: form.get("visibility") === "private" ? "private" : "public",
     })
     .select("id")
     .single();
@@ -259,12 +260,21 @@ export async function updateEvent(
   const fields = eventFields(ctx, form, place, event.kind === "slot");
   const patch: {
     [K in keyof ReturnType<typeof eventFields>]?: ReturnType<typeof eventFields>[K];
-  } & { driver_id?: string | null; invitees_can_edit?: boolean; car_id?: string | null; leave_by?: string | null } = { ...fields };
+  } & {
+    driver_id?: string | null;
+    invitees_can_edit?: boolean;
+    car_id?: string | null;
+    leave_by?: string | null;
+    visibility?: "public" | "private";
+  } = { ...fields };
   if (event.kind === "event") patch.leave_by = await leaveByFor(fields);
   if (ctx.canAssignCars && event.kind === "event") patch.car_id = carField(ctx, form);
   if (event.kind === "slot") patch.assigned_to = null;
   if (ctx.isParent) patch.driver_id = driverField(ctx, form);
-  if (ctx.isParent || event.created_by === ctx.userId) patch.invitees_can_edit = form.get("invitees_can_edit") !== "false";
+  if (ctx.isParent || event.created_by === ctx.userId) {
+    patch.invitees_can_edit = form.get("invitees_can_edit") !== "false";
+    patch.visibility = form.get("visibility") === "private" ? "private" : "public";
+  }
   checkChanged(await ctx.supabase.from("events").update(patch).eq("id", event.id).eq("family_id", ctx.family.id).select("id"));
 
   if (event.kind === "event") {
@@ -292,7 +302,7 @@ export async function setEventStatus(ctx: FamilyContextValue, eventId: string, s
   announceChange();
 }
 
-/** Accept or decline an invite to someone's event. */
+/** Decline an invite (or change your mind and go after all). Being invited means you're going. */
 export async function respondToInvite(ctx: FamilyContextValue, eventId: string, status: "accepted" | "declined") {
   check(
     (await ctx.supabase.from("event_invites").update({ status }).eq("event_id", eventId).eq("user_id", ctx.userId)).error,

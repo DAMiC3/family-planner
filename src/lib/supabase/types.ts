@@ -57,6 +57,7 @@ export type CalendarEvent = {
   lng: number | null;
   driver_id: string | null;
   status: EventStatus;
+  visibility: "public" | "private";
   invitees_can_edit: boolean;
   car_id: string | null;
   arrive_by: string | null;
@@ -265,6 +266,7 @@ export type Database = {
               | "lng"
               | "driver_id"
               | "status"
+              | "visibility"
               | "invitees_can_edit"
               | "car_id"
               | "arrive_by"

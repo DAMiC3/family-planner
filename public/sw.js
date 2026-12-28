@@ -1,9 +1,9 @@
 // Family Planner service worker: makes the app installable and lets it open offline.
 // Data always comes live from Supabase; only the app's own files are cached.
-const VERSION = "v4";
+const VERSION = "v5";
 const CACHE = `family-planner-${VERSION}`;
 const BASE = new URL(self.registration.scope).pathname; // e.g. "/family-planner/"
-const SHELL = ["", "program/", "map/", "calendar/", "tasks/", "shopping/", "inbox/", "family/", "rules/", "history/", "places/", "manage/", "chores/", "login/", "onboarding/"].map(
+const SHELL = ["", "calendar/", "map/", "meals/", "tasks/", "shopping/", "inbox/", "family/", "rules/", "history/", "places/", "manage/", "chores/", "login/", "onboarding/"].map(
   (p) => BASE + p,
 );
 
@@ -40,7 +40,7 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE).then((c) => c.put(request, copy));
           return res;
         })
-        .catch(async () => (await caches.match(request)) || (await caches.match(BASE + "program/")) || Response.error()),
+        .catch(async () => (await caches.match(request)) || (await caches.match(BASE + "calendar/")) || Response.error()),
     );
     return;
   }
