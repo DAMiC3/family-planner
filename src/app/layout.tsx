@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/toast";
 import type { Metadata, Viewport } from "next";
 import { SessionProvider } from "@/components/session-provider";
 import { NoZoom, ServiceWorker } from "@/components/pwa";
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col bg-white text-ink">
         <SessionProvider>{children}</SessionProvider>
+        <Toaster />
         <ServiceWorker />
         <NoZoom />
       </body>

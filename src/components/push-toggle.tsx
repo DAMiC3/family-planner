@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/toast";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/action-form";
 import { errorMessage } from "@/lib/form";
@@ -41,8 +42,10 @@ export function PushToggle() {
               if (state === "on") await disablePush();
               else await enablePush();
               setState(await getPushState());
+              toast(state === "on" ? "Notifications turned off" : "Notifications turned on");
             } catch (e) {
               setError(errorMessage(e));
+              toast(errorMessage(e), "error");
             } finally {
               setBusy(false);
             }

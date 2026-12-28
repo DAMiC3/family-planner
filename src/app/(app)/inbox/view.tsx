@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "@/components/toast";
+import { errorMessage } from "@/lib/form";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ActButton, Button } from "@/components/action-form";
@@ -63,7 +65,7 @@ export function InboxView() {
             title={`Notifications${unread.length ? ` (${unread.length} new)` : ""}`}
             action={
               unread.length > 0 && (
-                <Button variant="ghost" onClick={() => markRead(unread.map((n) => n.id)).then(load)}>
+                <Button variant="ghost" onClick={() => markRead(unread.map((n) => n.id)).then(load).then(() => toast("All marked as read"), (e) => toast(errorMessage(e), "error"))}>
                   Mark all read
                 </Button>
               )
@@ -94,7 +96,7 @@ export function InboxView() {
                       {n.body && <p className="text-sm text-zinc-500">{n.body}</p>}
                       <p className="mt-0.5 text-xs text-zinc-400">{timeAgo(n.created_at)}</p>
                     </button>
-                    <ActButton run={async () => { await deleteNotification(n.id); await load(); }} label="Delete" className="px-1 text-zinc-400 hover:text-red-600">
+                    <ActButton run={async () => { await deleteNotification(n.id); await load(); }} success="Deleted" label="Delete" className="px-1 text-zinc-400 hover:text-red-600">
                       ✕
                     </ActButton>
                   </li>

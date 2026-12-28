@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -45,7 +46,7 @@ export function FamilyView() {
       if (navigator.share) await navigator.share({ title: "Family Planner", text, url: appLink });
       else {
         await navigator.clipboard.writeText(`${text} ${appLink}`);
-        alert("Copied — paste it into WhatsApp or SMS.");
+        toast("Copied to clipboard — paste it into WhatsApp or SMS");
       }
     } catch {
       /* share sheet closed */
@@ -115,7 +116,7 @@ export function FamilyView() {
                     <Button variant="ghost" className="px-2 py-1" onClick={() => share(`Join our family on Family Planner! Sign up with ${inv.email}:`)}>
                       Share
                     </Button>
-                    <ActButton run={async () => { await revokeInvite(ctx, inv.id); await loadInvites(); }} label="Cancel invite" className="px-1 text-zinc-400 hover:text-red-600">
+                    <ActButton run={async () => { await revokeInvite(ctx, inv.id); await loadInvites(); }} label="Cancel invite" success="Invite cancelled" className="px-1 text-zinc-400 hover:text-red-600">
                       ✕
                     </ActButton>
                   </li>
@@ -138,7 +139,7 @@ export function FamilyView() {
               Share code
             </Button>
             {isParent && (
-              <Button variant="ghost" onClick={() => regenerateInviteCode(ctx).catch((e) => alert(errorMessage(e)))}>
+              <Button variant="ghost" onClick={() => regenerateInviteCode(ctx).then(() => toast("New code made"), (e) => toast(errorMessage(e), "error"))}>
                 New code
               </Button>
             )}
@@ -200,7 +201,7 @@ export function FamilyView() {
                 await leaveFamily(ctx);
                 router.replace("/onboarding");
               } catch (e) {
-                alert(errorMessage(e));
+                toast(errorMessage(e), "error");
               }
             }}
           >

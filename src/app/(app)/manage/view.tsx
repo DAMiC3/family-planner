@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ActButton, ActionForm } from "@/components/action-form";
 import { ALL_CHILDREN, ChildSheet } from "@/components/child-sheet";
-import { RewardsComingSoon } from "@/components/coming-soon";
+import { FavInput } from "@/components/fav-input";
 import { useFamily } from "@/components/family-provider";
 import { Avatar, Card, Empty, Field, Input, PageHeader, Select, Skeleton } from "@/components/ui";
 import { formatDay, todayInZone } from "@/lib/dates";
@@ -100,7 +100,8 @@ export function ManageView() {
               { href: "/family", icon: "👨‍👩‍👧", label: "Family, roles & invites" },
               { href: "/rules", icon: "🔒", label: "House rules" },
               { href: "/history", icon: "🕘", label: "History" },
-              { href: "/places", icon: "⭐", label: "My places" },
+              { href: "/places", icon: "📍", label: "My places" },
+              { href: "/favourites", icon: "⭐", label: "Favourites" },
             ].map((l) => (
               <li key={l.href}>
                 <Link href={l.href} className="flex items-center gap-3 py-3 text-[15px]">
@@ -123,13 +124,11 @@ export function ManageView() {
               {kids.map((k) => {
                 const mine = data.tasks.filter((t) => t.assigned_to === k.user_id);
                 const open = mine.filter((t) => !t.completed_at);
-                const points = data.tasks.filter((t) => t.completed_by === k.user_id).reduce((n, t) => n + t.points, 0);
                 return (
                   <li key={k.user_id}>
                     <p className="mb-1 flex items-center gap-2 font-semibold">
                       <Avatar name={k.display_name} color={k.color} src={k.avatar_url} />
                       <span className="flex-1">{k.display_name}</span>
-                      <span className="text-sm text-amber-600">★ {points}</span>
                     </p>
                     {open.length === 0 ? (
                       <p className="pl-8 text-sm text-muted">No open chores</p>
@@ -143,13 +142,13 @@ export function ManageView() {
                                 await reload();
                               }}
                               label="Mark done"
+                              success="Chore done"
                               className="h-5 w-5 shrink-0 rounded border border-zinc-400"
                             >
                               {""}
                             </ActButton>
                             <span className={`flex-1 ${t.due_date && t.due_date < today ? "text-red-600" : ""}`}>{t.title}</span>
                             {t.due_date && <span className="text-xs text-muted">{t.due_date === today ? "Today" : formatDay(t.due_date)}</span>}
-                            {t.points > 0 && <span className="text-xs text-amber-600">★ {t.points}</span>}
                           </li>
                         ))}
                       </ul>
@@ -168,9 +167,10 @@ export function ManageView() {
               await reload();
             }}
             submitLabel="Add chore"
+            successMessage="Chore added"
           >
             <Field label="Chore">
-              <Input name="title" required maxLength={200} placeholder="Feed the dog" />
+              <FavInput category="task" name="title" required maxLength={200} placeholder="Feed the dog" />
             </Field>
             <Field label="For">
               <Select name="assigned_to" defaultValue={kids[0]?.user_id ?? ""}>
@@ -182,18 +182,10 @@ export function ManageView() {
                 ))}
               </Select>
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Due">
-                <Input name="due_date" type="date" defaultValue={today} />
-              </Field>
-              <Field label="Points">
-                <Input name="points" type="number" min={0} max={1000} defaultValue={5} />
-              </Field>
-            </div>
+            <Field label="Due">
+              <Input name="due_date" type="date" defaultValue={today} min={today} />
+            </Field>
           </ActionForm>
-          <div className="mt-4">
-            <RewardsComingSoon />
-          </div>
         </Card>
       </div>
       <ChildSheet target={child} onClose={() => setChild(null)} />

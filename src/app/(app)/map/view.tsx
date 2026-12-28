@@ -1,33 +1,23 @@
 "use client";
 
+import { toast } from "@/components/toast";
 import "leaflet/dist/leaflet.css";
 import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { ActionForm, Button } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
 import { useLocationSharing } from "@/components/location-provider";
+import { MapsButton } from "@/components/maps-button";
 import { Avatar } from "@/components/ui";
+import { todayInZone } from "@/lib/dates";
+import { loadSleep } from "@/lib/sleep";
 import { check, errorMessage } from "@/lib/form";
 import { DAY_LABELS, addLocationWindow, currentWindow, deleteLocationWindow, describeWindow, nextStart, timeAgo, untilLabel } from "@/lib/location";
-import type { FamilyMember, MemberLocation } from "@/lib/supabase/types";
+import type { MemberLocation, SleepEntry } from "@/lib/supabase/types";
+import { personPin } from "@/lib/person-pin";
 import { useFamilyQuery } from "@/lib/use-family-query";
 
 const STALE_MS = 30 * 60_000;
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-/** Life360-style pin: the person's photo (or initial) in a white bubble with a point at the bottom. */
-function personPin(m: FamilyMember, stale: boolean) {
-  const inner = m.avatar_url
-    ? `<img src="${esc(m.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" />`
-    : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;border-radius:9999px;background:${esc(m.color)};color:#fff;font:600 18px system-ui">${esc(m.display_name.slice(0, 1).toUpperCase())}</span>`;
-  return `<div style="position:relative;width:52px;height:62px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35));${stale ? "opacity:.6" : ""}">
-    <div style="position:absolute;left:0;top:0;width:52px;height:52px;border-radius:9999px;background:#fff;padding:3px;box-sizing:border-box">
-      <div style="width:100%;height:100%;border-radius:9999px;padding:2px;box-sizing:border-box;background:${esc(m.color)}">${inner}</div>
-    </div>
-    <div style="position:absolute;left:19px;top:46px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:12px solid #fff"></div>
-  </div>`;
-}
-
 export function MapView() {
   const ctx = useFamily();
   const { family, members, isParent, userId } = ctx;
@@ -40,6 +30,12 @@ export function MapView() {
   const [ready, setReady] = useState(false);
   const [showTimes, setShowTimes] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [picked, setPicked] = useState<string | null>(null);
+  const [tonight, setTonight] = useState<SleepEntry[]>([]);
+  useEffect(() => {
+    loadSleep(ctx, todayInZone(tz), todayInZone(tz)).then(setTonight, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit
+  }, []);
 
   const { data, error, reload } = useFamilyQuery(
     async (c) => {
@@ -93,8 +89,8 @@ export function MapView() {
         const m = members.find((x) => x.user_id === loc.user_id)!;
         const stale = now - new Date(loc.updated_at).getTime() > STALE_MS;
         const icon = L.divIcon({ html: personPin(m, stale), className: "", iconSize: [52, 62], iconAnchor: [26, 60], popupAnchor: [0, -56] });
-        L.marker([loc.lat, loc.lng], { icon, zIndexOffset: loc.user_id === userId ? 1000 : 0 })
-          .bindPopup(`<strong>${esc(m.display_name)}</strong><br/>Updated ${esc(timeAgo(loc.updated_at, now))}`)
+        L.marker([loc.lat, loc.lng], { icon, zIndexOffset: loc.user_id === userId ? 1000 : 0, title: m.display_name })
+          .on("click", () => setPicked(loc.user_id))
           .addTo(group);
         pts.push([loc.lat, loc.lng]);
       }
@@ -106,7 +102,13 @@ export function MapView() {
     });
   }, [ready, locations, members, now, userId]);
 
-  const focus = (loc: MemberLocation) => map.current?.flyTo([loc.lat, loc.lng], 16, { duration: 0.6 });
+  const focus = (loc: MemberLocation) => {
+    setPicked(loc.user_id);
+    map.current?.flyTo([loc.lat, loc.lng], 16, { duration: 0.6 });
+  };
+  const pickedMember = members.find((m) => m.user_id === picked);
+  const pickedLoc = locations.find((l) => l.user_id === picked);
+  const pickedSleep = tonight.find((e) => e.user_id === picked);
   const active = currentWindow(share.windows, tz);
   const next = nextStart(share.windows, tz);
 
@@ -158,6 +160,27 @@ export function MapView() {
       <div className="isolate z-0">
         <div ref={mapEl} className="h-[52dvh] w-full bg-zinc-100" />
       </div>
+
+      {/* Tapped someone: everything about them */}
+      {pickedMember && pickedLoc && (
+        <div className="relative mx-4 -mt-6 mb-2 rounded-2xl border border-line/70 bg-white p-4 shadow-lg" role="region" aria-label={pickedMember.display_name}>
+          <button type="button" onClick={() => setPicked(null)} className="tap absolute top-3 right-3 text-muted" aria-label="Close">
+            ✕
+          </button>
+          <div className="flex items-center gap-3">
+            <Avatar name={pickedMember.display_name} color={pickedMember.color} src={pickedMember.avatar_url} size={56} />
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-semibold">{pickedMember.display_name}</p>
+              <p className="text-sm text-muted">
+                {pickedMember.role === "parent" ? "Parent" : pickedMember.role === "child" ? "Child" : "Family"} · updated {timeAgo(pickedLoc.updated_at, now)}
+                {pickedLoc.accuracy ? ` · within ${pickedLoc.accuracy} m` : ""}
+              </p>
+            </div>
+          </div>
+          <p className="mt-3 text-[15px]">🛏️ Tonight: {pickedSleep ? pickedSleep.place_name : <span className="text-muted">not filled in</span>}</p>
+          <MapsButton lat={pickedLoc.lat} lng={pickedLoc.lng} className="mt-3" />
+        </div>
+      )}
 
       {/* People */}
       <ul className="divide-y divide-line/60 px-4">
@@ -238,8 +261,10 @@ function SharingTimesSheet({ onClose }: { onClose: () => void }) {
                     onClick={async () => {
                       try {
                         await deleteLocationWindow(ctx, w.id);
+                        toast("Sharing time removed");
                       } catch (e) {
                         setError(errorMessage(e));
+                        toast(errorMessage(e), "error");
                       }
                     }}
                   >
@@ -251,7 +276,7 @@ function SharingTimesSheet({ onClose }: { onClose: () => void }) {
           )}
 
           <h3 className="mb-2 font-semibold">Add a sharing time</h3>
-          <ActionForm onSubmit={(f) => addLocationWindow(ctx, f)} submitLabel="Add" className="flex flex-col gap-3">
+          <ActionForm onSubmit={(f) => addLocationWindow(ctx, f)} submitLabel="Add" successMessage="Sharing time added" resetOnSuccess={false} className="flex flex-col gap-3">
             <div className="flex flex-wrap gap-1.5">
               {order.map((d) => (
                 <label

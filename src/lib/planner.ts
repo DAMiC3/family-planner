@@ -6,7 +6,7 @@
 import type { FamilyContextValue } from "@/components/family-provider";
 import { getSupabase } from "@/lib/supabase/client";
 import { FieldError, check, isoDate, requiredStr, str, uuid } from "@/lib/form";
-import { isValidTimeZone, zonedLocalToUtcIso } from "@/lib/dates";
+import { isValidTimeZone, todayInZone, zonedLocalToUtcIso } from "@/lib/dates";
 import type { Place } from "@/lib/geo";
 import type {
   CalendarEvent,
@@ -133,7 +133,7 @@ export function announceChange() {
 }
 
 /** Read the shared fields of the event sheet (add + edit). */
-function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | null, placeOptional = false) {
+function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | null, placeOptional = false, existing?: CalendarEvent) {
   const tz = ctx.family.timezone;
   const title = requiredStr(form, "title", "What");
   if (!place && !placeOptional) throw new FieldError("Add where it is");
@@ -145,7 +145,14 @@ function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | nul
   const allDay = form.get("all_day") === "on" || !startTime;
   const startsAt = zonedLocalToUtcIso(allDay ? date : `${date}T${startTime}`, tz);
   const endsAt = !allDay && endTime ? zonedLocalToUtcIso(`${date}T${endTime}`, tz) : null;
-  if (endsAt && endsAt < startsAt) throw new FieldError("End time must be after start time");
+  if (endsAt && endsAt <= startsAt) throw new FieldError("The end time must be after the start time");
+  // No new events (or moved events) in the past. Leaving an old event's time alone is fine.
+  const timeChanged = !existing || existing.starts_at !== startsAt || existing.all_day !== allDay;
+  if (timeChanged) {
+    if (allDay ? date < todayInZone(tz) : new Date(startsAt).getTime() < Date.now() - 60_000) {
+      throw new FieldError(allDay ? "That day is already over — pick today or later" : "That time has already passed — pick a later time");
+    }
+  }
   return {
     title,
     location: !place ? null : place.name === place.address ? place.address.slice(0, 200) : `${place.name} — ${place.address}`.slice(0, 200),
@@ -186,6 +193,8 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
   const closeTime = str(form, "close_time", 5);
   if (closeTime && !TIME_RE.test(closeTime)) throw new FieldError("Invalid time");
   const closesAt = isSlot && closeDate ? zonedLocalToUtcIso(closeTime ? `${closeDate}T${closeTime}` : `${closeDate}T23:59`, tz) : null;
+  if (closesAt && new Date(closesAt).getTime() < Date.now()) throw new FieldError("Requests can't close in the past");
+  if (closesAt && closesAt > fields.starts_at) throw new FieldError("Requests must close before the activity starts");
 
   const { data, error } = await ctx.supabase
     .from("events")
@@ -220,7 +229,7 @@ export async function updateEvent(
   place: Place | null,
 ) {
   if (!canEditEvent(ctx, event, invites)) throw new FieldError("You can't change this event");
-  const fields = eventFields(ctx, form, place, event.kind === "slot");
+  const fields = eventFields(ctx, form, place, event.kind === "slot", event);
   const patch: {
     [K in keyof ReturnType<typeof eventFields>]?: ReturnType<typeof eventFields>[K];
   } & {
@@ -290,15 +299,15 @@ export async function deleteEvent(ctx: FamilyContextValue, id: string) {
 // ---------------------------------------------------------------- tasks
 
 export async function addTask(ctx: FamilyContextValue, form: FormData) {
-  const points = Number(form.get("points") ?? 0);
+  const due = isoDate(form, "due_date");
+  if (due && due < todayInZone(ctx.family.timezone)) throw new FieldError("The due date has already passed");
   check(
     (
       await ctx.supabase.from("tasks").insert({
         family_id: ctx.family.id,
         title: requiredStr(form, "title", "Task"),
         notes: str(form, "notes", 2000),
-        due_date: isoDate(form, "due_date"),
-        points: Number.isInteger(points) && points >= 0 && points <= 1000 ? points : 0,
+        due_date: due,
         assigned_to: assignee(form, ctx),
       })
     ).error,
@@ -393,6 +402,7 @@ export async function clearCheckedItems(ctx: FamilyContextValue, listId: string)
 export async function addMeal(ctx: FamilyContextValue, form: FormData) {
   const date = isoDate(form, "date");
   if (!date) throw new FieldError("Date is required");
+  if (date < todayInZone(ctx.family.timezone)) throw new FieldError("That day is already over");
   const mealType = String(form.get("meal_type") ?? "dinner") as MealType;
   if (!MEAL_TYPES.includes(mealType)) throw new FieldError("Invalid meal type");
   check(
@@ -472,6 +482,7 @@ export async function addRule(ctx: FamilyContextValue, form: FormData) {
   const start_date = isoDate(form, "start_date");
   const end_date = isoDate(form, "end_date");
   if (start_date && end_date && end_date < start_date) throw new FieldError("End date is before start date");
+  if (end_date && end_date < todayInZone(ctx.family.timezone)) throw new FieldError("That end date has already passed");
 
   check(
     (

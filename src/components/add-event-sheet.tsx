@@ -3,7 +3,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
+import { FavInput } from "@/components/fav-input";
 import { LocationPicker } from "@/components/location-picker";
+import { toast } from "@/components/toast";
 import { Avatar, Field, Input, Select } from "@/components/ui";
 import { dateInZone, formatDay, formatTime, todayInZone } from "@/lib/dates";
 import { errorMessage } from "@/lib/form";
@@ -17,8 +19,13 @@ import {
   setEventStatus,
   updateEvent,
 } from "@/lib/planner";
-import { googleMapsPlaceUrl } from "@/lib/geo";
+import { MapsButton } from "@/components/maps-button";
 import type { CalendarEvent, EventInvite } from "@/lib/supabase/types";
+
+/** The current time "HH:MM" in the family's timezone (earliest start time for today). */
+function nowHHMM(tz: string) {
+  return formatTime(new Date().toISOString(), tz);
+}
 
 /** Collapsible section for the less common options. */
 function More({ icon, title, children, open }: { icon: string; title: string; children: ReactNode; open?: boolean }) {
@@ -71,6 +78,9 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
   const [isSlot, setIsSlot] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("edit");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [flash, setFlash] = useState<string | null>(null);
+  const [date, setDate] = useState(today);
+  const [startTime, setStartTime] = useState("");
   const blocked = ctx.blockedBy("events");
   const eventInvites = event ? invites.filter((i) => i.event_id === event.id) : [];
   const myInvite = eventInvites.find((i) => i.user_id === ctx.userId);
@@ -84,24 +94,31 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
     setIsSlot(event?.kind === "slot");
     setMode(event ? "view" : "edit");
     setVisibility(event?.visibility ?? "public");
+    setDate(event ? dateInZone(new Date(event.starts_at), tz) : today);
+    setStartTime(event && !event.all_day ? formatTime(event.starts_at, tz) : "");
     setError(null);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [open, event, initialPlace]);
+  }, [open, event, initialPlace, today, tz]);
 
   if (!open) return null;
 
-  async function run(fn: () => Promise<void>, close = true) {
+  async function run(fn: () => Promise<void>, done: string, close = true) {
     setPending(true);
     setError(null);
     try {
       await fn();
+      toast(done);
       if (close) onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      const msg = errorMessage(err);
+      setError(msg);
+      setFlash(msg.length > 28 ? "Didn't save" : msg);
+      setTimeout(() => setFlash(null), 1800);
+      toast(msg, "error");
     } finally {
       setPending(false);
     }
@@ -110,7 +127,8 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    await run(() => (event ? updateEvent(ctx, event, invites, form, place) : addEvent(ctx, form, place)));
+    const what = String(form.get("title") ?? "").trim() || "Event";
+    await run(() => (event ? updateEvent(ctx, event, invites, form, place) : addEvent(ctx, form, place)), event ? `“${what}” saved` : `“${what}” added to the calendar`);
   }
 
   const addBlocked = !event && !ctx.isParent && ctx.me.event_permission === "blocked";
@@ -141,11 +159,11 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
             <div className="flex flex-wrap gap-2 border-t border-line/70 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {ctx.isParent && event.status !== "approved" && (
                 <>
-                  <Button className="flex-1" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "approved"))}>
+                  <Button className="flex-1" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "approved"), "Approved")}>
                     Approve
                   </Button>
                   {event.status === "pending" && (
-                    <Button variant="ghost" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "declined"))}>
+                    <Button variant="ghost" disabled={pending} onClick={() => run(() => setEventStatus(ctx, event.id, "declined"), "Not approved")}>
                       Don&apos;t approve
                     </Button>
                   )}
@@ -162,14 +180,14 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                   className={editable ? "" : "flex-1"}
                   disabled={pending}
                   onClick={() => {
-                    if (confirm(`Decline "${event.title}"?`)) void run(() => respondToInvite(ctx, event.id, "declined"));
+                    if (confirm(`Decline "${event.title}"?`)) void run(() => respondToInvite(ctx, event.id, "declined"), "You declined");
                   }}
                 >
                   Decline
                 </Button>
               )}
               {myInvite?.status === "declined" && (
-                <Button variant="ghost" className="flex-1" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "accepted"))}>
+                <Button variant="ghost" className="flex-1" disabled={pending} onClick={() => run(() => respondToInvite(ctx, event.id, "accepted"), "You're going")}>
                   I&apos;m going after all
                 </Button>
               )}
@@ -188,14 +206,20 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                   <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">A parent will approve this before everyone sees it.</p>
                 )}
                 <Field label="What">
-                  <Input name="title" required maxLength={200} placeholder="Soccer practice" defaultValue={event?.title} autoFocus={!event} />
+                  <FavInput category="event" name="title" required maxLength={200} placeholder="Soccer practice" defaultValue={event?.title} autoFocus={!event} />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Date">
-                    <Input name="date" type="date" required defaultValue={event ? dateInZone(new Date(event.starts_at), tz) : today} />
+                    <Input name="date" type="date" required value={date} min={event && date < today ? undefined : today} onChange={(e) => setDate(e.target.value)} />
                   </Field>
                   <Field label="Time">
-                    <Input name="start_time" type="time" defaultValue={event && !event.all_day ? formatTime(event.starts_at, tz) : undefined} />
+                    <Input
+                      name="start_time"
+                      type="time"
+                      value={startTime}
+                      min={date === today && !event ? nowHHMM(tz) : undefined}
+                      onChange={(e) => setStartTime(e.target.value)}
+                    />
                   </Field>
                 </div>
                 <LocationPicker value={place} onChange={setPlace} />
@@ -270,7 +294,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                 )}
                 <More icon="⏰" title="End time / all day">
                   <Field label="Ends">
-                    <Input name="end_time" type="time" defaultValue={event?.ends_at ? formatTime(event.ends_at, tz) : undefined} />
+                    <Input name="end_time" type="time" min={startTime || undefined} defaultValue={event?.ends_at ? formatTime(event.ends_at, tz) : undefined} />
                   </Field>
                   <label className="flex items-center gap-2 text-[15px]">
                     <input type="checkbox" name="all_day" defaultChecked={event?.all_day && !!event} className="h-5 w-5 accent-brand-600" /> All day
@@ -302,7 +326,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                     {isSlot && (
                       <div className="grid grid-cols-2 gap-3">
                         <Field label="Requests close">
-                          <Input name="close_date" type="date" />
+                          <Input name="close_date" type="date" min={today} max={date} />
                         </Field>
                         <Field label="at">
                           <Input name="close_time" type="time" />
@@ -326,7 +350,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                   variant="danger"
                   disabled={pending}
                   onClick={() => {
-                    if (confirm(`Delete "${event.title}"?`)) void run(() => deleteEvent(ctx, event.id));
+                    if (confirm(`Delete "${event.title}"?`)) void run(() => deleteEvent(ctx, event.id), `“${event.title}” deleted`);
                   }}
                 >
                   Delete
@@ -337,7 +361,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                   Cancel
                 </Button>
               )}
-              <Button type="submit" disabled={pending} className="flex-1">
+              <Button type="submit" disabled={pending} className="flex-1" flash={flash ? { kind: "error", text: flash } : null}>
                 {pending ? "Saving…" : "Save"}
               </Button>
             </div>
@@ -379,11 +403,7 @@ function EventSummary({ event, invites }: { event: CalendarEvent; invites: Event
       {event.assigned_to && <p>👤 For {name(event.assigned_to) ?? "a former member"}</p>}
       {going.length > 0 && <p>👥 Going: {going.map((i) => name(i.user_id) ?? "?").join(", ")}{!event.invitees_can_edit && " · they can only view"}</p>}
       {declined.length > 0 && <p className="text-muted">🙅 Declined: {declined.map((i) => name(i.user_id) ?? "?").join(", ")}</p>}
-      {event.lat != null && (
-        <a href={googleMapsPlaceUrl({ lat: event.lat, lng: event.lng! })} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
-          Open in Google Maps
-        </a>
-      )}
+      {event.lat != null && <MapsButton lat={event.lat} lng={event.lng!} />}
       {event.description && <p className="whitespace-pre-wrap text-muted">📝 {event.description}</p>}
       <p className="text-sm text-muted">Added by {name(event.created_by) ?? "a former member"}</p>
     </div>

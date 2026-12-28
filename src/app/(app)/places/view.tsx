@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ActButton } from "@/components/action-form";
+import { MapsButton } from "@/components/maps-button";
 import { LocationPicker } from "@/components/location-picker";
 import { Card, Empty, PageHeader, Skeleton } from "@/components/ui";
-import { errorMessage } from "@/lib/form";
 import { shortAddress, type Place } from "@/lib/geo";
 import { deletePlace, loadMyPlaces, renamePlace } from "@/lib/places";
 import type { SavedPlace } from "@/lib/supabase/types";
@@ -37,20 +37,18 @@ export function PlacesView() {
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{p.name}</p>
                     <p className="truncate text-sm text-muted">{shortAddress(p.address)}</p>
+                    <MapsButton lat={p.lat} lng={p.lng} className="mt-1.5" />
                   </div>
                   {!p.is_home && (
                     <ActButton
                       run={async () => {
                         const n = prompt("New name", p.name);
-                        if (n === null) return;
-                        try {
-                          await renamePlace(p.id, n);
-                        } catch (e) {
-                          alert(errorMessage(e));
-                        }
+                        if (n === null) return false;
+                        await renamePlace(p.id, n);
                         await load();
                       }}
                       label="Rename"
+                      success="Renamed"
                       className="px-1 text-muted"
                     >
                       ✎
@@ -58,12 +56,12 @@ export function PlacesView() {
                   )}
                   <ActButton
                     run={async () => {
-                      if (confirm(`Remove ${p.name}?`)) {
-                        await deletePlace(p.id);
-                        await load();
-                      }
+                      if (!confirm(`Remove ${p.name}?`)) return false;
+                      await deletePlace(p.id);
+                      await load();
                     }}
                     label="Remove"
+                    success="Place removed"
                     className="px-1 text-muted hover:text-red-600"
                   >
                     ✕

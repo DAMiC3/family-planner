@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/toast";
 import { useRef, useState } from "react";
 import { useFamily } from "@/components/family-provider";
 import { Avatar } from "@/components/ui";
@@ -14,13 +15,15 @@ export function PhotoPicker({ person, name }: { person: FamilyMember; name: stri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(fn: () => Promise<void>) {
+  async function run(fn: () => Promise<void>, done: string) {
     setBusy(true);
     setError(null);
     try {
       await fn();
+      toast(done);
     } catch (e) {
       setError(errorMessage(e));
+      toast(errorMessage(e), "error");
     } finally {
       setBusy(false);
     }
@@ -39,7 +42,7 @@ export function PhotoPicker({ person, name }: { person: FamilyMember; name: stri
           {busy ? "Saving…" : person.avatar_path ? "Change photo" : "Add photo"}
         </button>
         {person.avatar_path && !busy && (
-          <button type="button" onClick={() => run(() => removeAvatar(ctx, person.user_id))} className="text-sm text-muted underline">
+          <button type="button" onClick={() => run(() => removeAvatar(ctx, person.user_id), "Photo removed")} className="text-sm text-muted underline">
             Remove photo
           </button>
         )}
@@ -53,7 +56,7 @@ export function PhotoPicker({ person, name }: { person: FamilyMember; name: stri
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file) void run(() => uploadAvatar(ctx, person.user_id, file));
+          if (file) void run(() => uploadAvatar(ctx, person.user_id, file), `Photo saved for ${name}`);
         }}
       />
     </div>

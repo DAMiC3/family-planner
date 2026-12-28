@@ -12,7 +12,8 @@ type LiveTable =
   | "activity_requests"
   | "activity_votes"
   | "event_invites"
-  | "member_locations";
+  | "member_locations"
+  | "sleep_entries";
 
 /**
  * Runs `query` for the current family and re-runs it whenever `deps` change or

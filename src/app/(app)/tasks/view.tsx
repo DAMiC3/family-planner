@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { ActButton, ActionForm } from "@/components/action-form";
-import { RewardsComingSoon } from "@/components/coming-soon";
+import { FavInput } from "@/components/fav-input";
 import { useFamily, type FamilyContextValue } from "@/components/family-provider";
 import { Avatar, Card, Empty, Field, Input, PageHeader, RestrictedNotice, Select, Skeleton } from "@/components/ui";
 import { formatDay, todayInZone } from "@/lib/dates";
@@ -34,9 +33,6 @@ export function TasksView() {
 
   const open = (data ?? []).filter((t) => !t.completed_at);
   const done = (data ?? []).filter((t) => t.completed_at).slice(0, 20);
-  const memberById = new Map(members.map((m) => [m.user_id, m]));
-  const points = new Map<string, number>();
-  for (const t of data ?? []) if (t.completed_by) points.set(t.completed_by, (points.get(t.completed_by) ?? 0) + t.points);
 
   return (
     <>
@@ -57,9 +53,9 @@ export function TasksView() {
         <div className="space-y-6">
           <Card title="Add task">
             <RestrictedNotice rule={ctx.blockedBy("tasks")} what="tasks" />
-            {!ctx.blockedBy("tasks") && <ActionForm onSubmit={async (f) => { await addTask(ctx, f); await reload(); }} submitLabel="Add task">
+            {!ctx.blockedBy("tasks") && <ActionForm onSubmit={async (f) => { await addTask(ctx, f); await reload(); }} submitLabel="Add task" successMessage="Task added">
               <Field label="Task">
-                <Input name="title" required maxLength={200} placeholder="Empty the dishwasher" />
+                <FavInput category="task" name="title" required maxLength={200} placeholder="Empty the dishwasher" />
               </Field>
               <Field label="Who">
                 <Select name="assigned_to" defaultValue="">
@@ -71,35 +67,11 @@ export function TasksView() {
                   ))}
                 </Select>
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Due">
-                  <Input name="due_date" type="date" />
-                </Field>
-                <Field label="Points">
-                  <Input name="points" type="number" min={0} max={1000} defaultValue={0} />
-                </Field>
-              </div>
+              <Field label="Due">
+                <Input name="due_date" type="date" min={today} />
+              </Field>
             </ActionForm>}
           </Card>
-          {points.size > 0 && (
-            <Card title="Points">
-              <ul className="space-y-2 text-sm">
-                {[...points.entries()]
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([uid, pts]) => {
-                    const m = memberById.get(uid);
-                    return (
-                      <li key={uid} className="flex items-center gap-2">
-                        {m && <Avatar name={m.display_name} color={m.color} src={m.avatar_url} />}
-                        <span className="flex-1">{m?.display_name ?? "Former member"}</span>
-                        <span className="font-semibold tabular-nums">{pts}</span>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </Card>
-          )}
-          <RewardsComingSoon />
         </div>
       </div>
     </>
@@ -117,6 +89,7 @@ function TaskList({ tasks, ctx, today, reload }: { tasks: Task[]; ctx: FamilyCon
           <li key={t.id} className="flex items-center gap-3 py-2 text-sm">
             <ActButton
               run={async () => { await toggleTask(ctx, t.id, Boolean(t.completed_at)); await reload(); }}
+              success={t.completed_at ? "Marked not done" : "Done! 🎉"}
               disabled={Boolean(ctx.blockedBy("tasks"))}
               label={t.completed_at ? "Mark not done" : "Mark done"}
               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border ${
@@ -127,13 +100,7 @@ function TaskList({ tasks, ctx, today, reload }: { tasks: Task[]; ctx: FamilyCon
             </ActButton>
             <span className={`flex-1 ${t.completed_at ? "text-zinc-400 line-through" : ""}`}>
               {t.title}
-              {t.event_id && !t.completed_at && (
-                <Link href={t.due_date ? `/map?day=${t.due_date}` : "/map"} className="tap ml-2 text-sm font-semibold text-brand-600 underline">
-                  Open map
-                </Link>
-              )}
             </span>
-            {t.points > 0 && <span className="text-xs text-amber-600">★ {t.points}</span>}
             {t.due_date && (
               <span className={`text-xs ${overdue ? "font-semibold text-red-600" : "text-zinc-500"}`}>
                 {t.due_date === today ? "Today" : formatDay(t.due_date)}
@@ -141,7 +108,7 @@ function TaskList({ tasks, ctx, today, reload }: { tasks: Task[]; ctx: FamilyCon
             )}
             {who && <Avatar name={who.display_name} color={who.color} src={who.avatar_url} />}
             {!ctx.blockedBy("tasks") && (
-              <ActButton run={async () => { await deleteTask(ctx, t.id); await reload(); }} label="Delete task" className="px-1 text-zinc-400 hover:text-red-600">
+              <ActButton run={async () => { await deleteTask(ctx, t.id); await reload(); }} success="Task deleted" label="Delete task" className="px-1 text-zinc-400 hover:text-red-600">
                 ✕
               </ActButton>
             )}

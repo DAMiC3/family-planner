@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/toast";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActionForm, Button } from "@/components/action-form";
@@ -47,13 +48,14 @@ export function ChildSheet({ target, onClose }: { target: string | null; onClose
 
   async function apply(patch: Parameters<typeof setMemberSettings>[2]) {
     if (all) {
-      if (!children.length) return alert("There are no children in the family yet.");
+      if (!children.length) return toast("There are no children in the family yet.", "error");
       if (!confirm(`Apply to all children (${children.length})?`)) return;
     }
     try {
       await setMemberSettings(ctx, group.map((m) => m.user_id), patch);
+      toast(all ? `Changed for all children (${children.length})` : `Changed for ${shownName}`);
     } catch (e) {
-      alert(errorMessage(e));
+      toast(errorMessage(e), "error");
     }
   }
 
@@ -189,9 +191,10 @@ export function ChildSheet({ target, onClose }: { target: string | null; onClose
                   if (!confirm(`Remove ${shownName} from the family?`)) return;
                   try {
                     await removeMember(ctx, person.user_id);
+                    toast(`${shownName} removed from the family`);
                     onClose();
                   } catch (e) {
-                    alert(errorMessage(e));
+                    toast(errorMessage(e), "error");
                   }
                 }}
               >

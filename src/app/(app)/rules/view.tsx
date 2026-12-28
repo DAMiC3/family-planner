@@ -46,7 +46,7 @@ export function RulesView() {
                       {r.note && <p className="text-zinc-500">“{r.note}”</p>}
                     </div>
                     {isParent && (
-                      <ActButton run={() => deleteRule(ctx, r.id)} label="Delete rule" className="px-1 text-zinc-400 hover:text-red-600">
+                      <ActButton run={() => deleteRule(ctx, r.id)} success="Rule deleted" label="Delete rule" className="px-1 text-zinc-400 hover:text-red-600">
                         ✕
                       </ActButton>
                     )}

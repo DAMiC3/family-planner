@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { EventSheet } from "@/components/add-event-sheet";
+import { SleepAskPrompt } from "@/components/sleep-editor";
 import { useFamily } from "@/components/family-provider";
 import { OfflineBanner } from "@/components/pwa";
 import { useSession } from "@/components/session-provider";
@@ -80,7 +81,8 @@ function Menu() {
     { href: "/family", label: "Family & invites", icon: "👨‍👩‍👧" },
     { href: "/rules", label: "House rules", icon: "🔒" },
     ...(isParent ? [{ href: "/history", label: "History", icon: "🕘" }] : []),
-    { href: "/places", label: "My places", icon: "⭐" },
+    { href: "/places", label: "My places", icon: "📍" },
+    { href: "/favourites", label: "Favourites", icon: "⭐" },
     { href: "/inbox", label: "Inbox & notifications", icon: "🔔" },
   ];
 
@@ -151,7 +153,14 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
               </Link>
             ))}
           </nav>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
+            <Link
+              href="/sleep"
+              className={`flex h-10 w-10 items-center justify-center rounded-full text-xl hover:bg-zinc-100 ${active("/sleep") ? "bg-zinc-100" : ""}`}
+              aria-label="Sleep schedule"
+            >
+              🛏️
+            </Link>
             <Link
               href="/shopping"
               className={`flex h-10 w-10 items-center justify-center rounded-full text-xl hover:bg-zinc-100 ${active("/shopping") ? "bg-zinc-100" : ""}`}
@@ -180,6 +189,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 md:pb-10">{children}</main>
+      <SleepAskPrompt />
 
       <nav className={`fixed inset-x-0 bottom-0 z-30 grid ${TABS.length === 5 ? "grid-cols-5" : "grid-cols-4"} border-t border-line/70 bg-white pb-[env(safe-area-inset-bottom)] md:hidden`}>
         {TABS.map((t) => (

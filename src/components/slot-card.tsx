@@ -2,7 +2,8 @@
 
 import { ActButton, ActionForm } from "@/components/action-form";
 import type { FamilyContextValue } from "@/components/family-provider";
-import { Avatar, Input } from "@/components/ui";
+import { FavInput } from "@/components/fav-input";
+import { Avatar } from "@/components/ui";
 import { formatTime } from "@/lib/dates";
 import { addRequest, chooseRequest, deleteEvent, deleteRequest, toggleVote } from "@/lib/planner";
 import type { ActivityRequest, ActivityVote, CalendarEvent } from "@/lib/supabase/types";
@@ -49,12 +50,12 @@ export function SlotCard({
         {ctx.isParent && (
           <ActButton
             run={async () => {
-              if (confirm(`Delete the slot "${slot.title}"?`)) {
-                await deleteEvent(ctx, slot.id);
-                await reload();
-              }
+              if (!confirm(`Delete the slot "${slot.title}"?`)) return false;
+              await deleteEvent(ctx, slot.id);
+              await reload();
             }}
             label="Delete slot"
+            success="Slot deleted"
             className="px-1 text-zinc-400 hover:text-red-600"
           >
             ✕
@@ -81,6 +82,7 @@ export function SlotCard({
               <ActButton
                 run={async () => { await toggleVote(ctx, r.id, mine); await reload(); }}
                 label={mine ? "Remove my vote" : "Vote for this"}
+                success={mine ? "Vote removed" : "Voted 👍"}
                 disabled={Boolean(blocked)}
                 className={`rounded-full px-2 py-0.5 text-xs ${mine ? "bg-brand-600 text-white" : "bg-zinc-100 text-zinc-600"}`}
               >
@@ -90,6 +92,7 @@ export function SlotCard({
                 <ActButton
                   run={async () => { await chooseRequest(ctx, slot.id, isChosen ? null : r.id); await reload(); }}
                   label={isChosen ? "Undo choice" : "Choose this"}
+                  success={isChosen ? "Choice undone" : `Chosen: ${r.title}`}
                   className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs text-white hover:bg-emerald-500"
                 >
                   {isChosen ? "Undo" : "Choose"}
@@ -99,6 +102,7 @@ export function SlotCard({
                 <ActButton
                   run={async () => { await deleteRequest(ctx, r.id); await reload(); }}
                   label="Remove request"
+                  success="Request removed"
                   className="px-1 text-zinc-400 hover:text-red-600"
                 >
                   ✕
@@ -114,9 +118,10 @@ export function SlotCard({
         <ActionForm
           onSubmit={async (f) => { await addRequest(ctx, slot.id, f); await reload(); }}
           submitLabel="Request"
+          successMessage="Request sent"
           className="mt-3 flex gap-2"
         >
-          <Input name="title" required maxLength={200} placeholder="What should we do?" aria-label="Your request" className="min-w-0 flex-1" />
+          <FavInput category="activity" name="title" required maxLength={200} placeholder="What should we do?" aria-label="Your request" wrapperClassName="min-w-0 flex-1" />
         </ActionForm>
       ) : (
         !slot.chosen_request_id && (

@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/toast";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/action-form";
 import { Input, RoleBadge } from "@/components/ui";
@@ -53,10 +54,12 @@ export function InviteList({
                 setError(null);
                 try {
                   await acceptInvite(inv.id, name);
+                  toast("Welcome to the family!");
                   await load();
                   await onAccepted();
                 } catch (e) {
                   setError(errorMessage(e));
+                  toast(errorMessage(e), "error");
                 }
               }}
             >
@@ -67,9 +70,11 @@ export function InviteList({
               onClick={async () => {
                 try {
                   await declineInvite(inv.id);
+                  toast("Invite declined");
                   await load();
                 } catch (e) {
                   setError(errorMessage(e));
+                  toast(errorMessage(e), "error");
                 }
               }}
             >

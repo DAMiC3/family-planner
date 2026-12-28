@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { ActButton, ActionForm, Button } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
+import { FavInput } from "@/components/fav-input";
+import { toast } from "@/components/toast";
 import { Card, Empty, Input, PageHeader, RestrictedNotice, Skeleton } from "@/components/ui";
 import { check, errorMessage } from "@/lib/form";
 import {
@@ -12,6 +15,7 @@ import {
   setCheckersLink,
   toggleShoppingItem,
 } from "@/lib/planner";
+import type { ShoppingItem } from "@/lib/supabase/types";
 import { useFamilyQuery } from "@/lib/use-family-query";
 
 export function ShoppingView() {
@@ -60,7 +64,7 @@ export function ShoppingView() {
                   onClick={() =>
                     clearCheckedItems(ctx, data.list!.id)
                       .then(reload)
-                      .catch((e) => alert(errorMessage(e)))
+                      .then(() => toast("Ticked items cleared"), (e) => toast(errorMessage(e), "error"))
                   }
                 >
                   Clear {checkedCount} ticked
@@ -72,9 +76,10 @@ export function ShoppingView() {
             {!blocked && <ActionForm
               onSubmit={async (f) => { await addShoppingItem(ctx, data.list!.id, f); await reload(); }}
               submitLabel="Add"
+              successMessage="Added"
               className="mb-4 flex flex-wrap gap-2"
             >
-              <Input name="name" required maxLength={200} placeholder="Milk" className="min-w-0 flex-[3]" aria-label="Item" />
+              <FavInput category="shopping" name="name" required maxLength={200} placeholder="Milk" wrapperClassName="min-w-0 flex-[3]" aria-label="Item" />
               <Input name="quantity" maxLength={50} placeholder="2 L" className="min-w-0 flex-1" aria-label="Quantity" />
             </ActionForm>}
 
@@ -86,6 +91,7 @@ export function ShoppingView() {
                   <li key={i.id} className="flex items-center gap-3 py-2.5 text-sm">
                     <ActButton
                       run={async () => { await toggleShoppingItem(ctx, i.id, i.checked); await reload(); }}
+                      success={i.checked ? `${i.name} back on the list` : `${i.name} ticked off`}
                       disabled={Boolean(blocked)}
                       label={i.checked ? "Untick" : "Tick"}
                       className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border ${
@@ -116,10 +122,11 @@ export function ShoppingView() {
                             "Paste the Checkers product link for this item (open it on checkers.co.za or in Sixty60 → Share → Copy link). Leave empty to remove.",
                             i.checkers_url ?? "",
                           );
-                          if (url === null) return;
+                          if (url === null) return false;
                           await setCheckersLink(ctx, i.id, url);
                           await reload();
                         }}
+                        success={"Checkers link saved"}
                         label={i.checkers_url ? "Change Checkers link" : "Save exact Checkers product"}
                         className="px-1 text-zinc-400 hover:text-brand-600"
                       >
@@ -127,7 +134,7 @@ export function ShoppingView() {
                       </ActButton>
                     )}
                     {!blocked && (
-                      <ActButton run={async () => { await deleteShoppingItem(ctx, i.id); await reload(); }} label="Remove item" className="px-1 text-zinc-400 hover:text-red-600">
+                      <ActButton run={async () => { await deleteShoppingItem(ctx, i.id); await reload(); }} success={`${i.name} removed`} label="Remove item" className="px-1 text-zinc-400 hover:text-red-600">
                         ✕
                       </ActButton>
                     )}
@@ -136,6 +143,7 @@ export function ShoppingView() {
               </ul>
             )}
           </Card>
+          <CopyList items={data.items.filter((i) => !i.checked)} />
           <p className="mt-3 text-xs text-zinc-500">
             🛒 <strong>Find</strong> opens a Checkers search for the item. Tap 🔗 to save the exact product — next time it
             opens straight to it (and the link is remembered when you add that item again). Checkers doesn&apos;t allow
@@ -145,5 +153,40 @@ export function ShoppingView() {
         )}
       </div>
     </>
+  );
+}
+
+/** Copies what's still to buy, ready to paste into the Checkers Sixty60 assistant. */
+function CopyList({ items }: { items: ShoppingItem[] }) {
+  const [state, setState] = useState<"idle" | "ok" | "error">("idle");
+  async function copy() {
+    const text = [
+      "Please find these items for me on Checkers Sixty60:",
+      ...items.map((i) => `- ${i.name}${i.quantity ? ` (${i.quantity})` : ""}`),
+    ].join("\n");
+    try {
+      if (!items.length) throw new Error("Nothing to copy — the list is empty");
+      await navigator.clipboard.writeText(text);
+      setState("ok");
+      toast("Copied to clipboard");
+    } catch (e) {
+      setState("error");
+      toast(errorMessage(e), "error");
+    }
+    setTimeout(() => setState("idle"), 1800);
+  }
+  return (
+    <div className="mt-4 rounded-2xl border border-line/70 p-4">
+      <button
+        type="button"
+        onClick={copy}
+        className={`w-full rounded-xl py-3 text-[15px] font-semibold text-white transition ${
+          state === "ok" ? "bg-emerald-600" : state === "error" ? "bg-red-600" : "bg-ink"
+        }`}
+      >
+        {state === "ok" ? "✓ Copied to clipboard" : state === "error" ? "✕ Couldn't copy" : `📋 Copy list (${items.length} ${items.length === 1 ? "item" : "items"})`}
+      </button>
+      <p className="mt-2 text-xs text-muted">Paste it into the Checkers Sixty60 assistant and it&apos;ll find the items for you.</p>
+    </div>
   );
 }

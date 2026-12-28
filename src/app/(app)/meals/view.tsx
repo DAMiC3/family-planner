@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { ActButton, ActionForm } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
-import { Input, PageHeader, RestrictedNotice, Select, Skeleton } from "@/components/ui";
+import { FavInput } from "@/components/fav-input";
+import { PageHeader, RestrictedNotice, Select, Skeleton } from "@/components/ui";
 import { addDays, formatDay, startOfWeek, todayInZone } from "@/lib/dates";
 import { check } from "@/lib/form";
 import { MEAL_TYPES, addMeal, deleteMeal } from "@/lib/planner";
@@ -86,14 +87,14 @@ export function MealsView() {
                       <span className="w-20 shrink-0 text-sm capitalize text-muted">{m.meal_type}</span>
                       <span className="min-w-0 flex-1">{m.title}</span>
                       {!blocked && (
-                        <ActButton run={async () => { await deleteMeal(ctx, m.id); await reload(); }} label="Remove meal" className="px-1 text-muted hover:text-red-600">
+                        <ActButton run={async () => { await deleteMeal(ctx, m.id); await reload(); }} label="Remove meal" success="Meal removed" className="px-1 text-muted hover:text-red-600">
                           ✕
                         </ActButton>
                       )}
                     </li>
                   ))}
                 </ul>
-                {!blocked &&
+                {!blocked && day >= today &&
                   (mealDay === day ? (
                     <ActionForm
                       onSubmit={async (f) => {
@@ -102,6 +103,7 @@ export function MealsView() {
                         await reload();
                       }}
                       submitLabel="Add"
+                      successMessage="Meal added"
                       className="mt-2 flex flex-wrap gap-2"
                     >
                       <input type="hidden" name="date" value={day} />
@@ -112,7 +114,7 @@ export function MealsView() {
                           </option>
                         ))}
                       </Select>
-                      <Input name="title" required maxLength={200} placeholder="Spaghetti" className="min-w-0 flex-1 py-2" aria-label="What's cooking" autoFocus />
+                      <FavInput category="meal" name="title" required maxLength={200} placeholder="Spaghetti" wrapperClassName="min-w-0 flex-1" className="py-2" aria-label="What's cooking" autoFocus />
                     </ActionForm>
                   ) : (
                     <button type="button" onClick={() => setMealDay(day)} className="tap mt-2 text-sm font-semibold text-ink underline underline-offset-2">

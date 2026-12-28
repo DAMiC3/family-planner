@@ -21,6 +21,8 @@ export type Family = {
   invite_code: string;
   timezone: string;
   car_auto_assign_hours: number;
+  sleep_ask_period: "weekend" | "next7" | "nextweek" | null;
+  sleep_ask_last_sent: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -42,6 +44,28 @@ export type FamilyMember = {
   joined_at: string;
   /** Filled in by the app (a signed link to the private picture); not a database column. */
   avatar_url?: string | null;
+};
+
+export type FavoriteCategory = "event" | "shopping" | "meal" | "task" | "activity" | "sleep";
+
+export type Favorite = {
+  id: string;
+  user_id: string;
+  category: FavoriteCategory;
+  value: string;
+  created_at: string;
+};
+
+export type SleepEntry = {
+  family_id: string;
+  user_id: string;
+  date: string;
+  place_name: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  updated_by: string | null;
+  updated_at: string;
 };
 
 export type LocationWindow = {
@@ -254,7 +278,7 @@ export type ChangeLogRow = {
 export type Database = {
   family_planner: {
     Tables: {
-      families: Table<Family, never, Partial<Pick<Family, "name" | "timezone" | "car_auto_assign_hours">>>;
+      families: Table<Family, never, Partial<Pick<Family, "name" | "timezone" | "car_auto_assign_hours" | "sleep_ask_period">>>;
       family_members: Table<
         FamilyMember,
         never,
@@ -339,6 +363,12 @@ export type Database = {
       >;
       change_log: Table<ChangeLogRow, never, never>;
       cars: Table<Car, Pick<Car, "family_id" | "name" | "color"> & Partial<Pick<Car, "is_default">>>;
+      favorites: Table<Favorite, Pick<Favorite, "category" | "value">, never>;
+      sleep_entries: Table<
+        SleepEntry,
+        Pick<SleepEntry, "family_id" | "user_id" | "date" | "place_name"> & Partial<Pick<SleepEntry, "address" | "lat" | "lng">>,
+        Partial<Pick<SleepEntry, "place_name" | "address" | "lat" | "lng">>
+      >;
       location_windows: Table<LocationWindow, Pick<LocationWindow, "family_id" | "start_time" | "end_time"> & Partial<Pick<LocationWindow, "days">>>;
       member_locations: Table<MemberLocation, Omit<MemberLocation, "accuracy" | "updated_at"> & Partial<Pick<MemberLocation, "accuracy" | "updated_at">>>;
       event_invites: Table<EventInvite, Pick<EventInvite, "event_id" | "user_id" | "family_id">, Pick<EventInvite, "status">>;

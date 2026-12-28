@@ -1,5 +1,7 @@
 "use client";
 
+import { MapsButton } from "@/components/maps-button";
+import { toast } from "@/components/toast";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "@/lib/form";
 import { reverseGeocode, searchAddress, shortAddress, type Place } from "@/lib/geo";
@@ -57,10 +59,12 @@ export function LocationPicker({
     try {
       await savePlace(value, { home: saveAs === "home", name: saveName || value.name });
       setSaved(true);
+      toast(saveAs === "home" ? "Saved as your Home" : "Place saved");
       await reload();
       onSaved?.();
     } catch (e) {
       setError(errorMessage(e));
+      toast(errorMessage(e), "error");
     }
   }
 
@@ -100,6 +104,7 @@ export function LocationPicker({
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{value.name}</p>
             <p className="truncate text-sm text-muted">{shortAddress(value.address)}</p>
+            <MapsButton lat={value.lat} lng={value.lng} className="mt-1.5" />
           </div>
           <button type="button" className="text-muted" aria-label="Clear location" onClick={() => onChange(null)}>
             ✕
