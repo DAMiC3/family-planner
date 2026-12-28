@@ -3,7 +3,7 @@
 import "leaflet/dist/leaflet.css";
 import type { Map as LeafletMap, Marker } from "leaflet";
 import { useEffect, useRef } from "react";
-import type { LatLng } from "@/lib/route";
+import type { LatLng } from "@/lib/geo";
 import { PIN_ICON_OPTIONS, pinHtml } from "@/lib/pin";
 
 /**

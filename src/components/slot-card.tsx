@@ -76,7 +76,7 @@ export function SlotCard({
           const isChosen = r.id === slot.chosen_request_id;
           return (
             <li key={r.id} className={`flex items-center gap-2 rounded-lg bg-white px-2 py-1.5 text-sm ${isChosen ? "ring-2 ring-emerald-500" : ""}`}>
-              {who && <Avatar name={who.display_name} color={who.color} />}
+              {who && <Avatar name={who.display_name} color={who.color} src={who.avatar_url} />}
               <span className="flex-1">{r.title}</span>
               <ActButton
                 run={async () => { await toggleVote(ctx, r.id, mine); await reload(); }}

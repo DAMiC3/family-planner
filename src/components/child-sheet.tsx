@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActionForm, Button } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
-import { Avatar, Field, Input, RoleBadge, Switch } from "@/components/ui";
+import { PhotoPicker } from "@/components/photo-picker";
+import { Field, Input, RoleBadge, Switch } from "@/components/ui";
 import { errorMessage } from "@/lib/form";
 import { removeMember, setMemberSettings, updateMemberProfile } from "@/lib/planner";
 import { describeRule, ruleAppliesTo } from "@/lib/rules";
@@ -57,7 +58,6 @@ export function ChildSheet({ target, onClose }: { target: string | null; onClose
   }
 
   const perm = same("event_permission");
-  const cars = same("can_assign_cars");
   const profile = same("can_edit_profile");
   const rules = person ? ctx.rules.filter((r) => ruleAppliesTo(r, person)) : ctx.rules.filter((r) => r.target_role === "child" || (!r.target_user && !r.target_role));
 
@@ -73,16 +73,19 @@ export function ChildSheet({ target, onClose }: { target: string | null; onClose
         </div>
         <div className="flex-1 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           {person ? (
-            <div className="flex items-center gap-3 py-4">
-              <Avatar name={shownName} color={person.color} />
-              <div className="flex-1">
+            <div className="flex flex-col gap-3 py-4">
+              <div className="flex items-center gap-3">
+                <PhotoPicker person={person} name={shownName} />
+                <span className="flex-1" />
+                <RoleBadge role={person.role} />
+              </div>
+              <div>
                 <p className="text-lg font-semibold">{shownName}</p>
                 <p className="text-sm text-muted">
                   {person.nickname ? `${person.display_name} · ` : ""}
                   {person.family_confirmed ? "Confirmed this is their real family ✓" : "Hasn't confirmed their family yet"}
                 </p>
               </div>
-              <RoleBadge role={person.role} />
             </div>
           ) : (
             <p className="py-4 text-[15px] text-muted">
@@ -144,10 +147,6 @@ export function ChildSheet({ target, onClose }: { target: string | null; onClose
               <option value="approval">Needs approval</option>
               <option value="blocked">Can&apos;t add</option>
             </select>
-          </Row>
-
-          <Row title="Can choose cars" hint="For their own events">
-            <Switch label="Can choose cars" checked={Boolean(cars)} mixed={cars === undefined} onChange={(v) => apply({ can_assign_cars: v })} />
           </Row>
 
           <Row title="Can change their own name, nickname & colour">

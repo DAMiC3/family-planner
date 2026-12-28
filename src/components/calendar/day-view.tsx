@@ -17,7 +17,7 @@ export function eventColor(e: CalendarEvent, invites: EventInvite[], members: { 
   return members.find((m) => m.user_id === who)?.color ?? "#FF385C";
 }
 
-type Column = { key: string; label: string; color: string; events: CalendarEvent[] };
+type Column = { key: string; label: string; color: string; src?: string | null; events: CalendarEvent[] };
 
 /** One day, hour by hour, with a column per person. Clashes widen the column instead of overlapping. */
 export function DayView({
@@ -41,7 +41,7 @@ export function DayView({
   // Columns: in "only mine", just me (including events for everyone). Otherwise "Everyone" + each person.
   const columns: Column[] = [];
   if (mineOnly) {
-    columns.push({ key: userId, label: me.display_name, color: me.color, events });
+    columns.push({ key: userId, label: me.display_name, color: me.color, src: me.avatar_url, events });
   } else {
     const everyone = events.filter((e) => isForEveryone(e, invites));
     if (everyone.length) columns.push({ key: "everyone", label: "Everyone", color: "#FF385C", events: everyone });
@@ -50,6 +50,7 @@ export function DayView({
         key: m.user_id,
         label: m.display_name,
         color: m.color,
+        src: m.avatar_url,
         events: events.filter((e) => !isForEveryone(e, invites) && participantsOf(e, invites).has(m.user_id)),
       });
     }
@@ -91,7 +92,7 @@ export function DayView({
               className="flex items-center gap-1.5 border-l border-line/50 px-2 py-2 text-sm font-semibold"
               style={single ? { flex: 1 } : { width: Math.max(1, c.maxLanes) * LANE }}
             >
-              {c.key === "everyone" ? <span className="h-3 w-3 rounded-full" style={{ background: c.color }} /> : <Avatar name={c.label} color={c.color} />}
+              {c.key === "everyone" ? <span className="h-3 w-3 rounded-full" style={{ background: c.color }} /> : <Avatar name={c.label} color={c.color} src={c.src} />}
               <span className="truncate">{c.label}</span>
             </div>
           ))}
@@ -157,7 +158,6 @@ export function DayView({
                       </span>
                       <span className="block truncate opacity-80">
                         {formatTime(p.event.starts_at, tz)}
-                        {p.event.driver_id === userId ? " · 🚗 you drive" : ""}
                       </span>
                     </button>
                   );

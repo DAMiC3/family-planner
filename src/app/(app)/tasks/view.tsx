@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ActButton, ActionForm } from "@/components/action-form";
+import { RewardsComingSoon } from "@/components/coming-soon";
 import { useFamily, type FamilyContextValue } from "@/components/family-provider";
 import { Avatar, Card, Empty, Field, Input, PageHeader, RestrictedNotice, Select, Skeleton } from "@/components/ui";
 import { formatDay, todayInZone } from "@/lib/dates";
@@ -89,7 +90,7 @@ export function TasksView() {
                     const m = memberById.get(uid);
                     return (
                       <li key={uid} className="flex items-center gap-2">
-                        {m && <Avatar name={m.display_name} color={m.color} />}
+                        {m && <Avatar name={m.display_name} color={m.color} src={m.avatar_url} />}
                         <span className="flex-1">{m?.display_name ?? "Former member"}</span>
                         <span className="font-semibold tabular-nums">{pts}</span>
                       </li>
@@ -98,6 +99,7 @@ export function TasksView() {
               </ul>
             </Card>
           )}
+          <RewardsComingSoon />
         </div>
       </div>
     </>
@@ -137,7 +139,7 @@ function TaskList({ tasks, ctx, today, reload }: { tasks: Task[]; ctx: FamilyCon
                 {t.due_date === today ? "Today" : formatDay(t.due_date)}
               </span>
             )}
-            {who && <Avatar name={who.display_name} color={who.color} />}
+            {who && <Avatar name={who.display_name} color={who.color} src={who.avatar_url} />}
             {!ctx.blockedBy("tasks") && (
               <ActButton run={async () => { await deleteTask(ctx, t.id); await reload(); }} label="Delete task" className="px-1 text-zinc-400 hover:text-red-600">
                 ✕

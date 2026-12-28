@@ -10,11 +10,10 @@ export function isForEveryone(e: CalendarEvent, invites: EventInvite[]) {
   return e.visibility === "public" && !e.assigned_to && !invitesFor(e, invites).some((i) => i.status !== "declined");
 }
 
-/** People taking part: owner, the person it's for, the driver and invitees who haven't declined. */
+/** People taking part: owner, the person it's for and invitees who haven't declined. */
 export function participantsOf(e: CalendarEvent, invites: EventInvite[]): Set<string> {
   const ids = new Set<string>([e.created_by]);
   if (e.assigned_to) ids.add(e.assigned_to);
-  if (e.driver_id) ids.add(e.driver_id);
   for (const i of invitesFor(e, invites)) if (i.status !== "declined") ids.add(i.user_id);
   return ids;
 }

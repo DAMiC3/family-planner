@@ -57,11 +57,28 @@ export function Skeleton() {
   );
 }
 
-export function Avatar({ name, color }: { name: string; color: string }) {
+export function Avatar({
+  name,
+  color,
+  src,
+  size = 24,
+}: {
+  name: string;
+  color: string;
+  /** A picture of the person, when they have one. */
+  src?: string | null;
+  size?: number;
+}) {
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- signed links to private pictures; no image optimiser on a static site
+      <img src={src} alt={name} title={name} width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size, boxShadow: `0 0 0 2px ${color}` }} />
+    );
+  }
   return (
     <span
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-      style={{ backgroundColor: color }}
+      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
+      style={{ backgroundColor: color, width: size, height: size, fontSize: Math.max(11, size * 0.45) }}
       title={name}
     >
       {name.slice(0, 1).toUpperCase()}

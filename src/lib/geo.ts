@@ -44,3 +44,10 @@ export async function reverseGeocode(lat: number, lng: number): Promise<Place> {
     return fallback;
   }
 }
+
+export type LatLng = { lat: number; lng: number };
+
+/** Directions to a place in Google Maps (opens the app on phones). */
+export function googleMapsPlaceUrl(p: LatLng): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+}

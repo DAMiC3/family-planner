@@ -151,7 +151,6 @@ export function CalendarView() {
                           </span>
                           {e.location && <span className="block truncate text-sm text-muted">{shortAddress(e.location)}</span>}
                           {e.status !== "approved" && <StatusBadge event={e} />}
-                          {e.driver_id === userId && <span className="text-xs font-semibold text-brand-600">🚗 You drive</span>}
                         </span>
                       </button>
                     </li>

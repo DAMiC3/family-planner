@@ -37,7 +37,31 @@ export type FamilyMember = {
   nickname: string | null;
   can_edit_profile: boolean;
   family_confirmed: boolean | null;
+  avatar_path: string | null;
+  avatar_updated_at: string | null;
   joined_at: string;
+  /** Filled in by the app (a signed link to the private picture); not a database column. */
+  avatar_url?: string | null;
+};
+
+export type LocationWindow = {
+  id: string;
+  family_id: string;
+  /** 0 = Sunday … 6 = Saturday; null = every day. */
+  days: number[] | null;
+  start_time: string;
+  end_time: string;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type MemberLocation = {
+  family_id: string;
+  user_id: string;
+  lat: number;
+  lng: number;
+  accuracy: number | null;
+  updated_at: string;
 };
 
 export type CalendarEvent = {
@@ -245,6 +269,8 @@ export type Database = {
             | "nickname"
             | "can_edit_profile"
             | "family_confirmed"
+            | "avatar_path"
+            | "avatar_updated_at"
           >
         >
       >;
@@ -313,6 +339,8 @@ export type Database = {
       >;
       change_log: Table<ChangeLogRow, never, never>;
       cars: Table<Car, Pick<Car, "family_id" | "name" | "color"> & Partial<Pick<Car, "is_default">>>;
+      location_windows: Table<LocationWindow, Pick<LocationWindow, "family_id" | "start_time" | "end_time"> & Partial<Pick<LocationWindow, "days">>>;
+      member_locations: Table<MemberLocation, Omit<MemberLocation, "accuracy" | "updated_at"> & Partial<Pick<MemberLocation, "accuracy" | "updated_at">>>;
       event_invites: Table<EventInvite, Pick<EventInvite, "event_id" | "user_id" | "family_id">, Pick<EventInvite, "status">>;
       meals: Table<
         Meal,

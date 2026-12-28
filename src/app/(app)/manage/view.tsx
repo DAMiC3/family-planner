@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ActButton, ActionForm } from "@/components/action-form";
-import { CarsSheet } from "@/components/cars-sheet";
 import { ALL_CHILDREN, ChildSheet } from "@/components/child-sheet";
 import { RewardsComingSoon } from "@/components/coming-soon";
 import { useFamily } from "@/components/family-provider";
@@ -19,34 +18,22 @@ export function ManageView() {
   const ctx = useFamily();
   const { family, members, isParent } = ctx;
   const router = useRouter();
-  const [showCars, setShowCars] = useState(false);
   const [child, setChild] = useState<string | null>(null);
   const today = todayInZone(family.timezone);
 
   useEffect(() => {
-    if (!isParent) router.replace("/chores");
+    if (!isParent) router.replace("/tasks");
   }, [isParent, router]);
 
   const { data, error, reload } = useFamilyQuery(
     async ({ supabase }) => {
-      const now = new Date().toISOString();
-      const [pending, noCar, tasks] = await Promise.all([
+      const [pending, tasks] = await Promise.all([
         supabase.from("events").select("id", { count: "exact", head: true }).eq("family_id", family.id).eq("status", "pending"),
-        supabase
-          .from("events")
-          .select("id", { count: "exact", head: true })
-          .eq("family_id", family.id)
-          .eq("kind", "event")
-          .eq("status", "approved")
-          .is("car_id", null)
-          .not("lat", "is", null)
-          .gt("starts_at", now),
         supabase.from("tasks").select("*").eq("family_id", family.id).order("due_date", { ascending: true, nullsFirst: false }).limit(300),
       ]);
       check(pending.error);
-      check(noCar.error);
       check(tasks.error);
-      return { pending: pending.count ?? 0, noCar: noCar.count ?? 0, tasks: tasks.data! };
+      return { pending: pending.count ?? 0, tasks: tasks.data! };
     },
     [],
     ["events", "tasks"],
@@ -64,7 +51,7 @@ export function ManageView() {
         <Card title="Needs your attention">
           {!data ? (
             <Skeleton />
-          ) : data.pending === 0 && data.noCar === 0 ? (
+          ) : data.pending === 0 ? (
             <Empty>All sorted 👌</Empty>
           ) : (
             <ul className="space-y-2">
@@ -72,13 +59,6 @@ export function ManageView() {
                 <li>
                   <Link href="/calendar" className="flex items-center justify-between rounded-xl bg-amber-50 p-3 font-medium">
                     ⏳ {data.pending} {data.pending === 1 ? "event waits" : "events wait"} for your approval <span>›</span>
-                  </Link>
-                </li>
-              )}
-              {data.noCar > 0 && (
-                <li>
-                  <Link href="/map" className="flex items-center justify-between rounded-xl bg-brand-50 p-3 font-medium">
-                    🚗 {data.noCar} {data.noCar === 1 ? "trip has" : "trips have"} no car yet <span>›</span>
                   </Link>
                 </li>
               )}
@@ -101,7 +81,7 @@ export function ManageView() {
               .map((m) => (
                 <li key={m.user_id}>
                   <button type="button" onClick={() => setChild(m.user_id)} className="flex w-full items-center gap-3 py-3 text-left">
-                    <Avatar name={m.display_name} color={m.color} />
+                    <Avatar name={m.display_name} color={m.color} src={m.avatar_url} />
                     <span className="flex-1 font-medium">{m.display_name}</span>
                     {m.role === "other" && <span className="text-xs text-muted">other</span>}
                     <span className="text-muted">›</span>
@@ -130,13 +110,6 @@ export function ManageView() {
                 </Link>
               </li>
             ))}
-            <li>
-              <button type="button" onClick={() => setShowCars(true)} className="flex w-full items-center gap-3 py-3 text-left text-[15px]">
-                <span aria-hidden>🚗</span>
-                <span className="flex-1">Cars ({ctx.cars.length})</span>
-                <span className="text-muted">›</span>
-              </button>
-            </li>
           </ul>
         </Card>
 
@@ -154,7 +127,7 @@ export function ManageView() {
                 return (
                   <li key={k.user_id}>
                     <p className="mb-1 flex items-center gap-2 font-semibold">
-                      <Avatar name={k.display_name} color={k.color} />
+                      <Avatar name={k.display_name} color={k.color} src={k.avatar_url} />
                       <span className="flex-1">{k.display_name}</span>
                       <span className="text-sm text-amber-600">★ {points}</span>
                     </p>
@@ -223,7 +196,6 @@ export function ManageView() {
           </div>
         </Card>
       </div>
-      <CarsSheet open={showCars} onClose={() => setShowCars(false)} />
       <ChildSheet target={child} onClose={() => setChild(null)} />
     </>
   );

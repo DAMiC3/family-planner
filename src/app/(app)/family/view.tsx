@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActButton, ActionForm, Button } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
 import { InstallPrompt } from "@/components/pwa";
+import { PhotoPicker } from "@/components/photo-picker";
 import { Avatar, Card, Field, Input, PageHeader, RoleBadge, Select } from "@/components/ui";
 import { withBase } from "@/lib/base-path";
 import { errorMessage } from "@/lib/form";
@@ -62,7 +63,7 @@ export function FamilyView() {
           <ul className="space-y-3">
             {members.map((m) => (
               <li key={m.user_id} className="flex items-center gap-3 text-[15px]">
-                <Avatar name={m.display_name} color={m.color} />
+                <Avatar name={m.display_name} color={m.color} src={m.avatar_url} />
                 <span className="flex-1 font-medium">
                   {m.display_name}
                   {m.user_id === me.user_id && <span className="ml-1 text-muted">(you)</span>}
@@ -145,6 +146,16 @@ export function FamilyView() {
         </Card>
 
         <Card title="Your profile">
+          <div className="mb-4">
+            {ctx.me.role === "child" ? (
+              <div className="flex items-center gap-3">
+                <Avatar name={ctx.me.display_name} color={ctx.me.color} src={ctx.me.avatar_url} size={72} />
+                <p className="text-sm text-muted">A parent sets your photo.</p>
+              </div>
+            ) : (
+              <PhotoPicker person={ctx.rawMe} name={ctx.me.display_name} />
+            )}
+          </div>
           <p className="mb-3 text-sm text-muted">{email}</p>
           {!isParent && !ctx.rawMe.can_edit_profile ? (
             <p className="text-[15px]">

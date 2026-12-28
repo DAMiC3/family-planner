@@ -20,14 +20,9 @@ const BASE_TABS: Tab[] = [
   { href: "/tasks", label: "Tasks", short: "Tasks", icon: "✅" },
 ];
 
-/** Parents get a Manage tab; children and others get their Chores. */
+/** Parents also get a Manage tab. */
 export function tabsFor(isParent: boolean): Tab[] {
-  return [
-    ...BASE_TABS,
-    isParent
-      ? { href: "/manage", label: "Manage", short: "Manage", icon: "🛠️" }
-      : { href: "/chores", label: "Chores", short: "Chores", icon: "🧹" },
-  ];
+  return isParent ? [...BASE_TABS, { href: "/manage", label: "Manage", short: "Manage", icon: "🛠️" }] : BASE_TABS;
 }
 
 /** Live count of unread inbox items for the signed-in user. */
@@ -98,7 +93,7 @@ function Menu() {
         aria-label="Menu"
         aria-expanded={open}
       >
-        <Avatar name={me.display_name} color={me.color} />
+        <Avatar name={me.display_name} color={me.color} src={me.avatar_url} />
         <span className="text-lg leading-none" aria-hidden>
           ☰
         </span>
@@ -186,7 +181,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 md:pb-10">{children}</main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line/70 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className={`fixed inset-x-0 bottom-0 z-30 grid ${TABS.length === 5 ? "grid-cols-5" : "grid-cols-4"} border-t border-line/70 bg-white pb-[env(safe-area-inset-bottom)] md:hidden`}>
         {TABS.map((t) => (
           <Link
             key={t.href}

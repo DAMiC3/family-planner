@@ -134,7 +134,7 @@ export function HistoryView() {
                   : [];
               return (
                 <li key={row.id} className="flex gap-3 py-3">
-                  {who ? <Avatar name={who.display_name} color={who.color} /> : <span className="w-6 text-center">⚙️</span>}
+                  {who ? <Avatar name={who.display_name} color={who.color} src={who.avatar_url} /> : <span className="w-6 text-center">⚙️</span>}
                   <div className="min-w-0 flex-1 text-[15px]">
                     <p>
                       <strong>{who?.display_name ?? (row.changed_by ? "A former member" : "The system")}</strong> {verb} {thing}
