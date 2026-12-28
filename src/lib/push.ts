@@ -1,5 +1,6 @@
 "use client";
 
+import { friendlyError } from "@/lib/form";
 import { withBase } from "@/lib/base-path";
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseEnv } from "@/lib/supabase/env";
@@ -66,7 +67,7 @@ export async function enablePush(): Promise<void> {
     p_auth: json.keys?.auth ?? "",
     p_user_agent: navigator.userAgent,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendlyError(error));
 }
 
 export async function disablePush(): Promise<void> {

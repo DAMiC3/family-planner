@@ -1,7 +1,7 @@
 "use client";
 
 import type { FamilyContextValue } from "@/components/family-provider";
-import { FieldError, check } from "@/lib/form";
+import { FieldError, check, friendlyError } from "@/lib/form";
 
 const SIZE = 400;
 
@@ -42,7 +42,7 @@ export async function uploadAvatar(ctx: FamilyContextValue, userId: string, file
   const blob = await toSquareJpeg(file);
   const path = `${ctx.family.id}/${userId}.jpg`;
   const { error } = await ctx.supabase.storage.from("family-avatars").upload(path, blob, { upsert: true, contentType: "image/jpeg", cacheControl: "60" });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendlyError(error));
   check(
     (
       await ctx.supabase

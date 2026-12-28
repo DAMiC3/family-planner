@@ -4,6 +4,7 @@
 // position whenever the app is open. The database refuses (and hides) locations outside them.
 
 import type { FamilyContextValue } from "@/components/family-provider";
+import { addDays, formatDay, formatTime, todayInZone } from "@/lib/dates";
 import { FieldError, check } from "@/lib/form";
 import type { LocationWindow } from "@/lib/supabase/types";
 
@@ -20,29 +21,37 @@ function nowInZone(tz: string, at = new Date()) {
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const hhmm = (t: string) => t.slice(0, 5);
 
-/** Is `w` active at day `dow`, minute `min`? Handles windows that run past midnight. */
-function activeAt(w: LocationWindow, dow: number, min: number) {
+/** Does `w` cover this person? (null = everyone) */
+export function appliesTo(w: LocationWindow, userId?: string) {
+  return !userId || !w.user_ids || w.user_ids.includes(userId);
+}
+
+/** Is `w` active now? Repeating windows use the weekday, once-off ones the date. Handles past-midnight windows. */
+function activeAt(w: LocationWindow, now: { dow: number; min: number; date: string }) {
   const s = toMin(w.start_time);
   const e = toMin(w.end_time);
-  const dayOk = (d: number) => !w.days || w.days.includes(d);
-  if (s <= e) return dayOk(dow) && min >= s && min < e;
-  // e.g. 20:00–06:00: the evening belongs to `dow`, the early morning to the day before
-  return (dayOk(dow) && min >= s) || (dayOk((dow + 6) % 7) && min < e);
+  const onDay = (dow: number, date: string) => (w.date ? w.date === date : !w.days || w.days.includes(dow));
+  if (s <= e) return onDay(now.dow, now.date) && now.min >= s && now.min < e;
+  // e.g. 20:00–06:00: the evening belongs to that day, the early morning to the next
+  return (onDay(now.dow, now.date) && now.min >= s) || (onDay((now.dow + 6) % 7, addDays(now.date, -1)) && now.min < e);
 }
 
-export function currentWindow(windows: LocationWindow[], tz: string) {
-  const { dow, min } = nowInZone(tz);
-  return windows.find((w) => activeAt(w, dow, min)) ?? null;
+export function currentWindow(windows: LocationWindow[], tz: string, userId?: string) {
+  const now = { ...nowInZone(tz), date: todayInZone(tz) };
+  return windows.find((w) => appliesTo(w, userId) && activeAt(w, now)) ?? null;
 }
 
-/** When sharing next starts, e.g. "Mon 07:00" (looks ahead a week). */
-export function nextStart(windows: LocationWindow[], tz: string): string | null {
-  if (!windows.length) return null;
+/** When sharing next starts for this person, e.g. "Mon 07:00" (looks ahead a week). */
+export function nextStart(windows: LocationWindow[], tz: string, userId?: string): string | null {
+  const mine = windows.filter((w) => appliesTo(w, userId));
+  if (!mine.length) return null;
   const { dow, min } = nowInZone(tz);
+  const today = todayInZone(tz);
   for (let offset = 0; offset < 8; offset++) {
     const d = (dow + offset) % 7;
-    const starts = windows
-      .filter((w) => !w.days || w.days.includes(d))
+    const date = addDays(today, offset);
+    const starts = mine
+      .filter((w) => (w.date ? w.date === date : !w.days || w.days.includes(d)))
       .map((w) => toMin(w.start_time))
       .filter((s) => offset > 0 || s > min)
       .sort((a, b) => a - b);
@@ -55,8 +64,8 @@ export function nextStart(windows: LocationWindow[], tz: string): string | null 
 }
 
 export function describeWindow(w: LocationWindow) {
-  const days = !w.days || w.days.length === 7 ? "Every day" : describeDays(w.days);
-  return `${days} · ${hhmm(w.start_time)}–${hhmm(w.end_time)}`;
+  const when = w.date ? `Once · ${formatDay(w.date, { weekday: "short" })}` : !w.days || w.days.length === 7 ? "Every day" : describeDays(w.days);
+  return `${when} · ${hhmm(w.start_time)}–${hhmm(w.end_time)}`;
 }
 
 function describeDays(days: number[]) {
@@ -81,13 +90,27 @@ export async function addLocationWindow(ctx: FamilyContextValue, form: FormData)
   const end = String(form.get("end_time") ?? "");
   if (!TIME_RE.test(start) || !TIME_RE.test(end)) throw new FieldError("Choose a start and end time");
   if (start === end) throw new FieldError("Start and end can't be the same");
+  const userIds = [...new Set(form.getAll("user_ids").map(String))].filter((id) => ctx.members.some((m) => m.user_id === id));
+  if (!userIds.length) throw new FieldError("Tick at least one person");
+  const forWho = userIds.length === ctx.members.length ? null : userIds;
+  const today = todayInZone(ctx.family.timezone);
+  if (form.get("kind") === "once") {
+    const date = String(form.get("date") ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new FieldError("Pick the date");
+    if (date < today) throw new FieldError("That day is already over");
+    if (date === today && end > start && end <= formatTime(new Date().toISOString(), ctx.family.timezone)) throw new FieldError("That time has already passed today");
+    check(
+      (await ctx.supabase.from("location_windows").insert({ family_id: ctx.family.id, start_time: start, end_time: end, date, user_ids: forWho })).error,
+    );
+    return;
+  }
   const days = [...new Set(form.getAll("days").map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
   if (!days.length) throw new FieldError("Pick at least one day");
   check(
     (
       await ctx.supabase
         .from("location_windows")
-        .insert({ family_id: ctx.family.id, start_time: start, end_time: end, days: days.length === 7 ? null : days })
+        .insert({ family_id: ctx.family.id, start_time: start, end_time: end, days: days.length === 7 ? null : days, user_ids: forWho })
     ).error,
   );
 }

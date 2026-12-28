@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage, friendlyError } from "@/lib/form";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useSession } from "@/components/session-provider";
@@ -42,7 +43,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     try {
       await loadInner();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No connection");
+      setError(errorMessage(e));
     }
     async function loadInner() {
     if (!session) return;
@@ -55,7 +56,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       .order("joined_at", { ascending: true })
       .limit(1)
       .maybeSingle();
-    if (mErr) return setError(mErr.message);
+    if (mErr) return setError(friendlyError(mErr));
     if (!membership) setValue(null);
     if (!membership) return router.replace("/onboarding");
 
@@ -65,7 +66,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       supabase.from("member_rules").select("*").eq("family_id", membership.family_id).order("created_at"),
     ]);
     const err = fam.error ?? mem.error ?? rules.error;
-    if (err) return setError(err.message);
+    if (err) return setError(friendlyError(err));
     // Pictures live in a private bucket: get short-lived links for everyone who has one.
     const members = mem.data!;
     const paths = members.map((m) => m.avatar_path).filter((p): p is string => Boolean(p));
@@ -190,11 +191,11 @@ function RealFamilyQuestion() {
       const res = yes
         ? await q.update({ family_confirmed: true }).eq("family_id", ctx.family.id).eq("user_id", ctx.userId)
         : await q.delete().eq("family_id", ctx.family.id).eq("user_id", ctx.userId);
-      if (res.error) throw new Error(res.error.message);
+      if (res.error) throw new Error(friendlyError(res.error));
       if (yes) await ctx.reloadFamily();
       else router.replace("/onboarding");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(errorMessage(e));
       setBusy(false);
     }
   }

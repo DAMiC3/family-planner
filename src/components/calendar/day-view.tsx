@@ -12,8 +12,9 @@ const HOUR = 52; // px per hour
 const LANE = 118; // px per side-by-side event when there are several people's columns
 
 export function eventColor(e: CalendarEvent, invites: EventInvite[], members: { user_id: string; color: string }[]) {
-  if (isForEveryone(e, invites)) return "#FF385C";
-  const who = e.assigned_to ?? e.created_by;
+  if (isForEveryone(e, invites, members.map((m) => m.user_id))) return "#FF385C";
+  const p = participantsOf(e, invites);
+  const who = p.has(e.created_by) ? e.created_by : (e.assigned_to ?? [...p][0] ?? e.created_by);
   return members.find((m) => m.user_id === who)?.color ?? "#FF385C";
 }
 
@@ -43,7 +44,8 @@ export function DayView({
   if (mineOnly) {
     columns.push({ key: userId, label: me.display_name, color: me.color, src: me.avatar_url, events });
   } else {
-    const everyone = events.filter((e) => isForEveryone(e, invites));
+    const ids = members.map((m) => m.user_id);
+    const everyone = events.filter((e) => isForEveryone(e, invites, ids));
     if (everyone.length) columns.push({ key: "everyone", label: "Everyone", color: "#FF385C", events: everyone });
     for (const m of members) {
       columns.push({
@@ -51,7 +53,7 @@ export function DayView({
         label: m.display_name,
         color: m.color,
         src: m.avatar_url,
-        events: events.filter((e) => !isForEveryone(e, invites) && participantsOf(e, invites).has(m.user_id)),
+        events: events.filter((e) => !isForEveryone(e, invites, ids) && participantsOf(e, invites).has(m.user_id)),
       });
     }
   }

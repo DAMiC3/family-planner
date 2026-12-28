@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/form";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFamily, type FamilyContextValue } from "@/components/family-provider";
 import { channelName } from "@/lib/supabase/client";
@@ -13,7 +14,8 @@ type LiveTable =
   | "activity_votes"
   | "event_invites"
   | "member_locations"
-  | "sleep_entries";
+  | "sleep_entries"
+  | "sleep_requests";
 
 /**
  * Runs `query` for the current family and re-runs it whenever `deps` change or
@@ -49,7 +51,7 @@ export function useFamilyQuery<T>(
       setError(null);
     } catch (e) {
       if (mine !== seq.current) return;
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(errorMessage(e));
     }
   }, []);
 

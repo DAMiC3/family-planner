@@ -3,17 +3,16 @@
 import "leaflet/dist/leaflet.css";
 import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import { useEffect, useRef, useState } from "react";
+import { ActButton, ActionForm } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
 import { MapsButton } from "@/components/maps-button";
 import { SleepAskSheet, SleepNightSheet } from "@/components/sleep-editor";
-import { toast } from "@/components/toast";
 import { Avatar, Skeleton } from "@/components/ui";
 import { addDays, addMonths, formatDay, startOfMonth, startOfWeek, todayInZone } from "@/lib/dates";
-import { errorMessage } from "@/lib/form";
 import { shortAddress } from "@/lib/geo";
 import { esc, personPin } from "@/lib/person-pin";
-import { SLEEP_PERIODS, askedNights, canEditSleep, loadSleep, setSleepAsk, type SleepPeriod } from "@/lib/sleep";
-import type { SleepEntry } from "@/lib/supabase/types";
+import { addSleepRequest, canEditSleep, deleteSleepRequest, loadSleep, loadSleepRequests, myAskedNights, requestMessageLabel } from "@/lib/sleep";
+import type { SleepEntry, SleepRequest } from "@/lib/supabase/types";
 import { useFamilyQuery } from "@/lib/use-family-query";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -36,7 +35,8 @@ export function SleepView() {
   const entries = data ?? [];
   const dayEntries = entries.filter((e) => e.date === selected);
   const heading = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}T12:00:00Z`));
-  const asked = askedNights(family);
+  const { data: requests } = useFamilyQuery((c) => loadSleepRequests(c), [], ["sleep_requests"]);
+  const asked = myAskedNights(requests ?? [], userId, today);
 
   return (
     <div>
@@ -118,6 +118,7 @@ export function SleepView() {
                       <>
                         <p className="text-[15px]">🛏️ {e.place_name}</p>
                         {e.address && e.address !== e.place_name && <p className="truncate text-sm text-muted">{shortAddress(e.address)}</p>}
+                        {e.guests?.length > 0 && <p className="text-sm">👥 With: {e.guests.join(", ")}</p>}
                         {e.lat != null && e.lng != null && <MapsButton lat={e.lat} lng={e.lng} className="mt-1.5" />}
                       </>
                     ) : (
@@ -137,7 +138,7 @@ export function SleepView() {
         </>
       )}
 
-      {isParent && <WeeklyAskSetting />}
+      {isParent && <SleepRequests requests={requests ?? []} />}
 
       {editing && <SleepNightSheet {...editing} onClose={() => setEditing(null)} />}
       {asking && <SleepAskSheet nights={asking} onClose={() => setAsking(null)} />}
@@ -183,7 +184,7 @@ function SleepMap({ entries }: { entries: SleepEntry[] }) {
         const url = `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}`;
         L.marker([e.lat!, e.lng!], { icon })
           .bindPopup(
-            `<strong>${esc(m.display_name)}</strong><br/>🛏️ ${esc(e.place_name)}${e.address && e.address !== e.place_name ? `<br/><span style="color:#717171">${esc(e.address)}</span>` : ""}<br/><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-weight:600">🧭 Open in Google Maps</a>`,
+            `<strong>${esc(m.display_name)}</strong>${e.guests?.length ? ` <span style="color:#717171">+ ${esc(e.guests.join(", "))}</span>` : ""}<br/>🛏️ ${esc(e.place_name)}${e.address && e.address !== e.place_name ? `<br/><span style="color:#717171">${esc(e.address)}</span>` : ""}<br/><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-weight:600">🧭 Open in Google Maps</a>`,
           )
           .addTo(layer.current!);
         pts.push([e.lat!, e.lng!]);
@@ -203,39 +204,64 @@ function SleepMap({ entries }: { entries: SleepEntry[] }) {
   );
 }
 
-/** Parents: ask everyone every Wednesday where they're sleeping. */
-function WeeklyAskSetting() {
+/** Parents: ask for sleep info for certain nights. The message goes out the Wednesday before (or straight away if that's passed). */
+function SleepRequests({ requests }: { requests: SleepRequest[] }) {
   const ctx = useFamily();
-  const [busy, setBusy] = useState(false);
+  const today = todayInZone(ctx.family.timezone);
+  const names = (ids: string[] | null) => (!ids ? "Everyone" : ids.map((id) => ctx.members.find((m) => m.user_id === id)?.display_name ?? "Former member").join(", "));
   return (
     <section className="mt-6 rounded-2xl border border-line/70 p-4">
-      <h2 className="font-semibold">📨 Weekly sleep check</h2>
-      <p className="mt-1 mb-3 text-sm text-muted">Every Wednesday at 09:00 everyone gets a message to fill in where they&apos;re sleeping. They&apos;re asked again when they open the app.</p>
-      <select
-        value={ctx.family.sleep_ask_period ?? ""}
-        disabled={busy}
-        onChange={async (e) => {
-          const v = (e.target.value || null) as SleepPeriod | null;
-          setBusy(true);
-          try {
-            await setSleepAsk(ctx, v);
-            toast(v ? "Weekly sleep check turned on" : "Weekly sleep check turned off");
-          } catch (err) {
-            toast(errorMessage(err), "error");
-          } finally {
-            setBusy(false);
-          }
-        }}
-        className="w-full rounded-xl border border-line bg-white px-3 py-3 text-base"
-        aria-label="Weekly sleep check"
-      >
-        <option value="">Off</option>
-        {SLEEP_PERIODS.map((p) => (
-          <option key={p.key} value={p.key}>
-            Ask about {p.label.charAt(0).toLowerCase() + p.label.slice(1)}
-          </option>
-        ))}
-      </select>
+      <h2 className="font-semibold">📨 Request sleep info</h2>
+      <p className="mt-1 mb-3 text-sm text-muted">
+        Pick the nights and who to ask. The &ldquo;Where are you sleeping?&rdquo; message goes out on the Wednesday before at 09:00, or straight away if the nights start
+        before then. No request, no message.
+      </p>
+      {requests.length > 0 && (
+        <ul className="mb-4 divide-y divide-line/60 rounded-xl border border-line/70">
+          {requests.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 px-3 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">
+                  {formatDay(r.start_date, { weekday: "short" })}
+                  {r.end_date > r.start_date ? ` – ${formatDay(r.end_date, { weekday: "short" })}` : ""}
+                </span>
+                <span className="block truncate text-sm text-muted">
+                  👥 {names(r.user_ids)} · {requestMessageLabel(r, today)}
+                </span>
+              </span>
+              <ActButton run={() => deleteSleepRequest(ctx, r.id)} success="Request removed" label="Remove request" className="px-2 text-muted hover:text-red-600">
+                ✕
+              </ActButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ActionForm onSubmit={(f) => addSleepRequest(ctx, f)} submitLabel="Request" successMessage="Sleep info requested" resetOnSuccess={false} className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            First night
+            <input name="start_date" type="date" required min={today} className="rounded-xl border border-line px-3 py-2.5 text-base" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Last night
+            <input name="end_date" type="date" min={today} className="rounded-xl border border-line px-3 py-2.5 text-base" />
+          </label>
+        </div>
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium">Who to ask</legend>
+          <ul className="divide-y divide-line/60 rounded-xl border border-line/70">
+            {ctx.members.map((m) => (
+              <li key={m.user_id}>
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-[15px]">
+                  <input type="checkbox" name="user_ids" value={m.user_id} defaultChecked className="h-5 w-5 accent-brand-600" />
+                  <Avatar name={m.display_name} color={m.color} src={m.avatar_url} />
+                  {m.display_name}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      </ActionForm>
     </section>
   );
 }

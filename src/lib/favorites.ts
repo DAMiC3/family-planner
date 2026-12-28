@@ -2,6 +2,7 @@
 
 // Personal favourites ("starred" things you type a lot), shared across every screen.
 
+import { friendlyError } from "@/lib/form";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import type { Favorite, FavoriteCategory } from "@/lib/supabase/types";
@@ -13,6 +14,7 @@ export const FAVORITE_CATEGORIES: { key: FavoriteCategory; label: string; icon: 
   { key: "task", label: "Tasks", icon: "✅", placeholder: "Empty the dishwasher" },
   { key: "activity", label: "Activity ideas", icon: "✨", placeholder: "Go-karting" },
   { key: "sleep", label: "Sleep places", icon: "🛏️", placeholder: "Grandma's house" },
+  { key: "guest", label: "Sleepover guests", icon: "👥", placeholder: "Sam" },
 ];
 
 let cache: Favorite[] | null = null;
@@ -25,7 +27,7 @@ async function load(force = false) {
   if (!loading || force) {
     loading = (async () => {
       const { data, error } = await getSupabase().from("favorites").select("*").order("value");
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(friendlyError(error));
       cache = data!;
       emit();
     })().finally(() => {
@@ -60,7 +62,7 @@ export async function addFavorite(category: FavoriteCategory, value: string) {
   await load();
   if (isFavorite(cache ?? [], category, v)) return;
   const { data, error } = await getSupabase().from("favorites").insert({ category, value: v }).select("*").single();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendlyError(error));
   cache = [...(cache ?? []), data!].sort((a, b) => a.value.localeCompare(b.value));
   emit();
 }
@@ -70,7 +72,7 @@ export async function removeFavorite(category: FavoriteCategory, value: string) 
   const hit = (cache ?? []).filter((f) => f.category === category && norm(f.value) === norm(value));
   if (!hit.length) return;
   const { error } = await getSupabase().from("favorites").delete().in("id", hit.map((h) => h.id));
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendlyError(error));
   cache = (cache ?? []).filter((f) => !hit.includes(f));
   emit();
 }

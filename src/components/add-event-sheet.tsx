@@ -134,8 +134,9 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
   const addBlocked = !event && !ctx.isParent && ctx.me.event_permission === "blocked";
   const needsApproval = !ctx.isParent && ctx.me.event_permission === "approval";
   const title = !event ? "Add to calendar" : mode === "edit" ? "Edit event" : event.kind === "slot" ? "Activity slot" : "Event";
-  const invitable = ctx.members.filter((m) => m.user_id !== (event?.created_by ?? ctx.userId));
+  const creatorId = event?.created_by ?? ctx.userId;
   const canChangeSharing = !event || ctx.isParent || event.created_by === ctx.userId;
+  const canChangeVisibility = !event || event.created_by === ctx.userId;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
@@ -224,7 +225,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                 </div>
                 <LocationPicker value={place} onChange={setPlace} />
 
-                {!isSlot && canChangeSharing && (
+                {!isSlot && canChangeVisibility && (
                   <div>
                     <input type="hidden" name="visibility" value={visibility} />
                     <div className="grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
@@ -240,30 +241,54 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                       ))}
                     </div>
                     <p className="mt-1.5 text-xs text-muted">
-                      {visibility === "public" ? "Everyone in the family can see it." : "Only the people you invite can see it."}
+                      {visibility === "public" ? "Everyone in the family can see it." : "Only the people ticked below can see it."}
                     </p>
                   </div>
                 )}
 
                 {!isSlot && (
-                  <div>
-                    <p className="mb-2 text-sm font-semibold">Invite</p>
-                    <div className="flex flex-wrap gap-2">
-                      {invitable.map((m) => {
+                  <div className="going">
+                    <div className="mb-1 flex items-center justify-between">
+                      <p className="text-sm font-semibold">Who&apos;s going</p>
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-brand-600"
+                        onClick={(e) => {
+                          const boxes = e.currentTarget.closest("div.going")?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? [];
+                          const all = [...boxes].every((b) => b.checked);
+                          boxes.forEach((b) => (b.checked = !all));
+                        }}
+                      >
+                        Tick everyone
+                      </button>
+                    </div>
+                    <ul className="divide-y divide-line/60 rounded-xl border border-line/70">
+                      {ctx.members.map((m) => {
+                        const isCreator = m.user_id === creatorId;
                         const inv = eventInvites.find((i) => i.user_id === m.user_id);
+                        const checked = isCreator ? (event ? event.owner_going !== false : true) : Boolean(inv) || event?.assigned_to === m.user_id;
                         return (
-                          <label
-                            key={m.user_id}
-                            className="flex cursor-pointer items-center gap-2 rounded-full border border-line py-1 pr-3 pl-1 text-[15px] has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white"
-                          >
-                            <input type="checkbox" name="invitees" value={m.user_id} defaultChecked={Boolean(inv)} className="sr-only" />
-                            <Avatar name={m.display_name} color={m.color} src={m.avatar_url} />
-                            {m.display_name}
-                            {inv?.status === "declined" && <span className="text-xs opacity-70">(declined)</span>}
-                          </label>
+                          <li key={m.user_id}>
+                            <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-[15px]">
+                              <input
+                                type="checkbox"
+                                name={isCreator ? "owner_going" : "invitees"}
+                                value={isCreator ? "on" : m.user_id}
+                                defaultChecked={checked}
+                                className="h-5 w-5 shrink-0 accent-brand-600"
+                              />
+                              <Avatar name={m.display_name} color={m.color} src={m.avatar_url} />
+                              <span className="flex-1">
+                                {m.display_name}
+                                {m.user_id === ctx.userId ? " (you)" : ""}
+                              </span>
+                              {inv?.status === "declined" && <span className="text-xs text-muted">declined</span>}
+                            </label>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
+                    <p className="mt-1.5 text-xs text-muted">Untick yourself to make it just for other people.</p>
                     {canChangeSharing && (
                       <Select
                         name="invitees_can_edit"
@@ -280,18 +305,6 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
               </div>
 
               <div className="mt-4 border-t border-line/70">
-                {!isSlot && (
-                  <More icon="👤" title="Who's it for">
-                    <Select name="assigned_to" defaultValue={event?.assigned_to ?? ""}>
-                      <option value="">Everyone</option>
-                      {ctx.members.map((m) => (
-                        <option key={m.user_id} value={m.user_id}>
-                          {m.display_name}
-                        </option>
-                      ))}
-                    </Select>
-                  </More>
-                )}
                 <More icon="⏰" title="End time / all day">
                   <Field label="Ends">
                     <Input name="end_time" type="time" min={startTime || undefined} defaultValue={event?.ends_at ? formatTime(event.ends_at, tz) : undefined} />

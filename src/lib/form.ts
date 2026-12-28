@@ -31,11 +31,38 @@ export function uuid(form: FormData, key: string): string | null {
   return value;
 }
 
-/** Throw a Supabase error as a normal Error. */
-export function check(error: { message: string } | null) {
-  if (error) throw new Error(error.message);
+type DbError = { message: string; code?: string; details?: string | null; hint?: string | null };
+
+/** Plain-English messages for database errors — the raw database text is never shown to people. */
+export function friendlyError(err: DbError): string {
+  const code = err.code ?? "";
+  const msg = err.message ?? "";
+  // Our own checks in the database (RAISE EXCEPTION '…') are already written for people.
+  if (code === "P0001" && !looksTechnical(msg)) return msg;
+  if (code === "42501" || /row-level security|permission denied/i.test(msg)) return "You're not allowed to make that change.";
+  if (code === "23505" || /duplicate key/i.test(msg)) return "That's already there.";
+  if (code === "23503" || /foreign key/i.test(msg)) return "Something it depends on no longer exists — refresh and try again.";
+  if (code === "23514" || code === "22P02" || code === "22007" || code === "22008" || /check constraint|invalid input/i.test(msg)) return "Some of the details aren't valid — check them and try again.";
+  if (code === "23502") return "Something required is missing.";
+  if (code === "PGRST116") return "Couldn't find that — it may have been deleted.";
+  if (code.startsWith("PGRST3") || /jwt|token/i.test(msg)) return "You've been signed out — please sign in again.";
+  if (/fetch|network|load failed|timed? ?out/i.test(msg)) return "No connection — check your internet and try again.";
+  return "That didn't save — please try again.";
+}
+
+const TECHNICAL =
+  /violates|constraint|relation |column |syntax|permission denied|row-level|duplicate key|PGRST|JWT|null value|invalid input|function .*\(|schema|42\d{3}|23\d{3}|failed to fetch|NetworkError|Load failed|TypeError|undefined|\bnull\b/i;
+function looksTechnical(msg: string) {
+  return TECHNICAL.test(msg);
+}
+
+/** Throw a Supabase error as a friendly Error. */
+export function check(error: DbError | null) {
+  if (error) throw new Error(friendlyError(error));
 }
 
 export function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : "Something went wrong";
+  if (!(e instanceof Error)) return "Something went wrong — please try again.";
+  if (e instanceof FieldError) return e.message;
+  return looksTechnical(e.message) ? friendlyError({ message: e.message }) : e.message;
 }

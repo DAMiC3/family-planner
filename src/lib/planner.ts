@@ -5,7 +5,7 @@
 
 import type { FamilyContextValue } from "@/components/family-provider";
 import { getSupabase } from "@/lib/supabase/client";
-import { FieldError, check, isoDate, requiredStr, str, uuid } from "@/lib/form";
+import { FieldError, check, friendlyError, isoDate, requiredStr, str, uuid } from "@/lib/form";
 import { isValidTimeZone, todayInZone, zonedLocalToUtcIso } from "@/lib/dates";
 import type { Place } from "@/lib/geo";
 import type {
@@ -47,7 +47,7 @@ export async function joinFamily(form: FormData) {
   const code = requiredStr(form, "invite_code", "Invite code", 20);
   const displayName = requiredStr(form, "display_name", "Your name", 50);
   const { error } = await supabase.rpc("join_family", { p_invite_code: code, p_display_name: displayName });
-  if (error) throw new FieldError(error.message.includes("invalid invite") ? "That invite code didn't work" : error.message);
+  if (error) throw new FieldError(error.message.includes("invalid invite") ? "That invite code didn't work" : friendlyError(error));
 }
 
 export async function updateMyProfile(ctx: FamilyContextValue, form: FormData) {
@@ -162,7 +162,8 @@ function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | nul
     starts_at: startsAt,
     ends_at: endsAt,
     all_day: allDay,
-    assigned_to: assignee(form, ctx),
+    // "Who's it for" is now just who's ticked (invites); kept empty on new saves.
+    assigned_to: null as string | null,
   };
 }
 
@@ -196,6 +197,10 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
   if (closesAt && new Date(closesAt).getTime() < Date.now()) throw new FieldError("Requests can't close in the past");
   if (closesAt && closesAt > fields.starts_at) throw new FieldError("Requests must close before the activity starts");
 
+  const invitees = isSlot ? [] : inviteesField(ctx, form, ctx.userId);
+  const ownerGoing = isSlot || form.get("owner_going") === "on";
+  if (!isSlot && !ownerGoing && !invitees.length) throw new FieldError("Tick at least one person who's going");
+
   const { data, error } = await ctx.supabase
     .from("events")
     .insert({
@@ -203,7 +208,7 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
       kind: isSlot ? "slot" : "event",
       requests_close_at: closesAt,
       ...fields,
-      assigned_to: isSlot ? null : fields.assigned_to,
+      owner_going: ownerGoing,
       invitees_can_edit: form.get("invitees_can_edit") !== "false",
       visibility: form.get("visibility") === "private" ? "private" : "public",
     })
@@ -211,7 +216,6 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
     .single();
   check(error);
 
-  const invitees = isSlot ? [] : inviteesField(ctx, form, ctx.userId);
   if (invitees.length) {
     check(
       (await ctx.supabase.from("event_invites").insert(invitees.map((user_id) => ({ event_id: data!.id, user_id, family_id: ctx.family.id }))))
@@ -235,16 +239,26 @@ export async function updateEvent(
   } & {
     invitees_can_edit?: boolean;
     visibility?: "public" | "private";
+    owner_going?: boolean;
   } = { ...fields };
-  if (event.kind === "slot") patch.assigned_to = null;
-  if (ctx.isParent || event.created_by === ctx.userId) {
-    patch.invitees_can_edit = form.get("invitees_can_edit") !== "false";
-    patch.visibility = form.get("visibility") === "private" ? "private" : "public";
+  const wantedInvitees = event.kind === "event" ? inviteesField(ctx, form, event.created_by) : [];
+  if (event.kind === "event") {
+    patch.owner_going = form.get("owner_going") === "on";
+    if (!patch.owner_going && !wantedInvitees.length) throw new FieldError("Tick at least one person who's going");
   }
-  checkChanged(await ctx.supabase.from("events").update(patch).eq("id", event.id).eq("family_id", ctx.family.id).select("id"));
+  if (event.kind === "slot") patch.assigned_to = null;
+  if (ctx.isParent || event.created_by === ctx.userId) patch.invitees_can_edit = form.get("invitees_can_edit") !== "false";
+  // Only the person who made it decides public / private (a parent making someone's event private would lose sight of it).
+  if (event.created_by === ctx.userId) patch.visibility = form.get("visibility") === "private" ? "private" : "public";
+  {
+    // Count instead of reading the row back: an edit can leave the event hidden from whoever saved it.
+    const res = await ctx.supabase.from("events").update(patch, { count: "exact" }).eq("id", event.id).eq("family_id", ctx.family.id);
+    check(res.error);
+    if (res.count === 0) throw new FieldError("That couldn't be changed — a parent's rule or permission may be stopping it right now.");
+  }
 
   if (event.kind === "event") {
-    const wanted = inviteesField(ctx, form, event.created_by);
+    const wanted = wantedInvitees;
     const current = invites.filter((i) => i.event_id === event.id).map((i) => i.user_id);
     const add = wanted.filter((id) => !current.includes(id));
     const remove = current.filter((id) => !wanted.includes(id));
@@ -264,7 +278,8 @@ export async function updateEvent(
 /** Parents approve or decline an event a child (or other) asked to add. */
 export async function setEventStatus(ctx: FamilyContextValue, eventId: string, status: "approved" | "declined") {
   if (!ctx.isParent) throw new FieldError("Only parents can approve events");
-  checkChanged(await ctx.supabase.from("events").update({ status }).eq("id", eventId).eq("family_id", ctx.family.id).select("id"));
+  // Done in the database: approving a child's private event hides it from the parent straight away.
+  check((await ctx.supabase.rpc("set_event_status", { p_event_id: eventId, p_status: status })).error);
   announceChange();
 }
 

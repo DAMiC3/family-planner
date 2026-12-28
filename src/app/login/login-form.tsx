@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/form";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/action-form";
@@ -47,7 +48,7 @@ export function LoginForm() {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(errorMessage(e));
     } finally {
       setPending(false);
     }

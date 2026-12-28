@@ -46,7 +46,7 @@ export type FamilyMember = {
   avatar_url?: string | null;
 };
 
-export type FavoriteCategory = "event" | "shopping" | "meal" | "task" | "activity" | "sleep";
+export type FavoriteCategory = "event" | "shopping" | "meal" | "task" | "activity" | "sleep" | "guest";
 
 export type Favorite = {
   id: string;
@@ -64,8 +64,22 @@ export type SleepEntry = {
   address: string | null;
   lat: number | null;
   lng: number | null;
+  /** People from outside the family sleeping over with this person. */
+  guests: string[];
   updated_by: string | null;
   updated_at: string;
+};
+
+export type SleepRequest = {
+  id: string;
+  family_id: string;
+  start_date: string;
+  end_date: string;
+  /** null = everyone in the family. */
+  user_ids: string[] | null;
+  created_by: string | null;
+  created_at: string;
+  notified_at: string | null;
 };
 
 export type LocationWindow = {
@@ -73,6 +87,10 @@ export type LocationWindow = {
   family_id: string;
   /** 0 = Sunday … 6 = Saturday; null = every day. */
   days: number[] | null;
+  /** A once-off date (then days is null). */
+  date: string | null;
+  /** Who it applies to; null = everyone. */
+  user_ids: string[] | null;
   start_time: string;
   end_time: string;
   created_by: string | null;
@@ -106,6 +124,8 @@ export type CalendarEvent = {
   driver_id: string | null;
   status: EventStatus;
   visibility: "public" | "private";
+  /** false = the creator made it for other people and isn't going themselves. */
+  owner_going: boolean;
   invitees_can_edit: boolean;
   car_id: string | null;
   arrive_by: string | null;
@@ -317,6 +337,7 @@ export type Database = {
               | "driver_id"
               | "status"
               | "visibility"
+              | "owner_going"
               | "invitees_can_edit"
               | "car_id"
               | "arrive_by"
@@ -366,10 +387,11 @@ export type Database = {
       favorites: Table<Favorite, Pick<Favorite, "category" | "value">, never>;
       sleep_entries: Table<
         SleepEntry,
-        Pick<SleepEntry, "family_id" | "user_id" | "date" | "place_name"> & Partial<Pick<SleepEntry, "address" | "lat" | "lng">>,
-        Partial<Pick<SleepEntry, "place_name" | "address" | "lat" | "lng">>
+        Pick<SleepEntry, "family_id" | "user_id" | "date" | "place_name"> & Partial<Pick<SleepEntry, "address" | "lat" | "lng" | "guests">>,
+        Partial<Pick<SleepEntry, "place_name" | "address" | "lat" | "lng" | "guests">>
       >;
-      location_windows: Table<LocationWindow, Pick<LocationWindow, "family_id" | "start_time" | "end_time"> & Partial<Pick<LocationWindow, "days">>>;
+      location_windows: Table<LocationWindow, Pick<LocationWindow, "family_id" | "start_time" | "end_time"> & Partial<Pick<LocationWindow, "days" | "date" | "user_ids">>>;
+      sleep_requests: Table<SleepRequest, Pick<SleepRequest, "family_id" | "start_date" | "end_date"> & Partial<Pick<SleepRequest, "user_ids">>, never>;
       member_locations: Table<MemberLocation, Omit<MemberLocation, "accuracy" | "updated_at"> & Partial<Pick<MemberLocation, "accuracy" | "updated_at">>>;
       event_invites: Table<EventInvite, Pick<EventInvite, "event_id" | "user_id" | "family_id">, Pick<EventInvite, "status">>;
       meals: Table<
@@ -382,6 +404,7 @@ export type Database = {
       create_family: { Args: { p_name: string; p_display_name: string }; Returns: Family };
       join_family: { Args: { p_invite_code: string; p_display_name: string }; Returns: Family };
       regenerate_invite_code: { Args: { p_family_id: string }; Returns: string };
+      set_event_status: { Args: { p_event_id: string; p_status: "approved" | "declined" }; Returns: undefined };
       is_family_member: { Args: { p_family_id: string }; Returns: boolean };
       is_family_parent: { Args: { p_family_id: string }; Returns: boolean };
       can_write: { Args: { p_family_id: string; p_area: RuleArea }; Returns: boolean };

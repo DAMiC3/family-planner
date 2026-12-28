@@ -89,7 +89,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(id);
   }, []);
   void tick;
-  const sharingNow = currentWindow(windows, tz) !== null;
+  const sharingNow = currentWindow(windows, tz, ctx.userId) !== null;
 
   const sendNow = useCallback(async () => {
     try {
