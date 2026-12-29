@@ -102,6 +102,7 @@ export function ManageView() {
               { href: "/history", icon: "🕘", label: "History" },
               { href: "/places", icon: "📍", label: "My places" },
               { href: "/favourites", icon: "⭐", label: "Favourites" },
+              { href: "/activity-tasks", icon: "✅", label: "Tasks that make an activity happen" },
             ].map((l) => (
               <li key={l.href}>
                 <Link href={l.href} className="flex items-center gap-3 py-3 text-[15px]">

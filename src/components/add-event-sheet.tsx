@@ -6,7 +6,7 @@ import { useFamily } from "@/components/family-provider";
 import { FavInput } from "@/components/fav-input";
 import { LocationPicker } from "@/components/location-picker";
 import { toast } from "@/components/toast";
-import { Avatar, Field, Input, Select } from "@/components/ui";
+import { Avatar, Field, Input, Select, Switch } from "@/components/ui";
 import { dateInZone, formatDay, formatTime, todayInZone } from "@/lib/dates";
 import { errorMessage } from "@/lib/form";
 import { shortAddress, type Place } from "@/lib/geo";
@@ -20,7 +20,8 @@ import {
   updateEvent,
 } from "@/lib/planner";
 import { MapsButton } from "@/components/maps-button";
-import type { CalendarEvent, EventInvite } from "@/lib/supabase/types";
+import type { ActivityTaskTemplate, CalendarEvent, EventInvite } from "@/lib/supabase/types";
+import { dueLocal, loadTemplates, sendActivityTasks, templatesFor, type TaskCard } from "@/lib/activity-tasks";
 
 /** The current time "HH:MM" in the family's timezone (earliest start time for today). */
 function nowHHMM(tz: string) {
@@ -47,6 +48,89 @@ function placeOf(e: CalendarEvent): Place | null {
   if (e.lat == null || e.lng == null) return null;
   const [name, ...rest] = (e.location ?? "").split(" — ");
   return { name: name || "Location", address: rest.join(" — ") || e.location || name, lat: e.lat, lng: e.lng };
+}
+
+function endPlaceOf(e: CalendarEvent): Place | null {
+  if (e.end_lat == null || e.end_lng == null) return null;
+  const [name, ...rest] = (e.end_location ?? "").split(" — ");
+  return { name: name || "Location", address: rest.join(" — ") || e.end_location || name, lat: e.end_lat, lng: e.end_lng };
+}
+
+/** After creating an activity: its task cards, to change anything and then send. */
+function TaskReview({ event, cards, onChange, onDone }: { event: CalendarEvent; cards: TaskCard[]; onChange: (c: TaskCard[]) => void; onDone: () => void }) {
+  const ctx = useFamily();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (key: string, patch: Partial<TaskCard>) => onChange(cards.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      const n = await sendActivityTasks(ctx, event.id, cards);
+      toast(`${n} ${n === 1 ? "task" : "tasks"} sent`);
+      onDone();
+    } catch (e) {
+      setError(errorMessage(e));
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="flex-1 overflow-y-auto px-5 py-4">
+        <p className="text-[15px]">
+          <strong>“{event.title}”</strong> is on the calendar. These tasks make it happen — <strong>do you want to change anything?</strong>
+        </p>
+        <ul className="mt-4 flex flex-col gap-3">
+          {cards.map((c, i) => (
+            <li key={c.key} className="rounded-2xl border border-line/70 p-3 shadow-sm">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">{i + 1}</span>
+                <Input value={c.title} onChange={(e) => set(c.key, { title: e.target.value })} maxLength={200} aria-label="Task" className="py-2" />
+                <button type="button" onClick={() => onChange(cards.filter((x) => x.key !== c.key))} className="tap px-1 text-muted" aria-label={`Remove ${c.title}`}>
+                  ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                  Who
+                  <Select value={c.assigned_to ?? ""} onChange={(e) => set(c.key, { assigned_to: e.target.value || null })} className="py-2">
+                    <option value="">Assign later (anyone)</option>
+                    {ctx.members.map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {m.display_name}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                  Due
+                  <Input type="datetime-local" value={c.due} onChange={(e) => set(c.key, { due: e.target.value })} className="py-2" />
+                </label>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          onClick={() => onChange([...cards, { key: `new-${Date.now()}`, title: "", assigned_to: null, due: dueLocal("before_start", event, ctx.family.timezone) }])}
+          className="mt-3 rounded-full border border-line px-4 py-2 text-sm font-semibold"
+        >
+          + Add a task
+        </button>
+        {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+      </div>
+      <div className="flex gap-2 border-t border-line/70 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <Button variant="ghost" disabled={busy} onClick={onDone}>
+          Don&apos;t send
+        </Button>
+        <Button className="flex-1" disabled={busy || cards.length === 0} onClick={send}>
+          {busy ? "Sending…" : `Send ${cards.length} ${cards.length === 1 ? "task" : "tasks"}`}
+        </Button>
+      </div>
+    </>
+  );
 }
 
 export function StatusBadge({ event }: { event: CalendarEvent }) {
@@ -81,6 +165,11 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
   const [flash, setFlash] = useState<string | null>(null);
   const [date, setDate] = useState(today);
   const [startTime, setStartTime] = useState("");
+  const [endPlace, setEndPlace] = useState<Place | null>(null);
+  const [what, setWhat] = useState("");
+  const [templates, setTemplates] = useState<ActivityTaskTemplate[]>([]);
+  const [sendTasks, setSendTasks] = useState(true);
+  const [review, setReview] = useState<{ event: CalendarEvent; cards: TaskCard[] } | null>(null);
   const blocked = ctx.blockedBy("events");
   const eventInvites = event ? invites.filter((i) => i.event_id === event.id) : [];
   const myInvite = eventInvites.find((i) => i.user_id === ctx.userId);
@@ -91,6 +180,12 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the form each time the sheet opens
     setPlace(event ? placeOf(event) : initialPlace);
+    // Events made before pick-up places existed: start with the pick-up the same as the drop-off.
+    setEndPlace(event ? (endPlaceOf(event) ?? (event.kind === "event" ? placeOf(event) : null)) : null);
+    setWhat(event?.title ?? "");
+    setSendTasks(true);
+    setReview(null);
+    if (!event && ctx.isParent) loadTemplates(ctx).then(setTemplates, () => setTemplates([]));
     setIsSlot(event?.kind === "slot");
     setMode(event ? "view" : "edit");
     setVisibility(event?.visibility ?? "public");
@@ -102,11 +197,12 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
     return () => {
       document.body.style.overflow = prev;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the sheet opens (not when the family context refreshes)
   }, [open, event, initialPlace, today, tz]);
 
   if (!open) return null;
 
-  async function run(fn: () => Promise<void>, done: string, close = true) {
+  async function run(fn: () => Promise<unknown>, done: string, close = true) {
     setPending(true);
     setError(null);
     try {
@@ -127,13 +223,35 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    const what = String(form.get("title") ?? "").trim() || "Event";
-    await run(() => (event ? updateEvent(ctx, event, invites, form, place) : addEvent(ctx, form, place)), event ? `“${what}” saved` : `“${what}” added to the calendar`);
+    const name = String(form.get("title") ?? "").trim() || "Event";
+    if (event) {
+      await run(() => updateEvent(ctx, event, invites, form, place, endPlace), `“${name}” saved`);
+      return;
+    }
+    const tpl = !isSlot && ctx.isParent && sendTasks ? templatesFor(templates, name) : [];
+    let created: CalendarEvent | null = null;
+    await run(
+      async () => {
+        created = await addEvent(ctx, form, place, endPlace);
+      },
+      `“${name}” added to the calendar`,
+      tpl.length === 0,
+    );
+    // The activity has tasks: show them to check before sending.
+    if (created && tpl.length) {
+      const ev: CalendarEvent = created;
+      setReview({
+        event: ev,
+        cards: tpl.map((t) => ({ key: t.id, title: t.title, assigned_to: t.assigned_to, due: dueLocal(t.due_when, ev, tz) })),
+      });
+    }
   }
+
+  const activityTasks = !event && !isSlot && ctx.isParent ? templatesFor(templates, what) : [];
 
   const addBlocked = !event && !ctx.isParent && ctx.me.event_permission === "blocked";
   const needsApproval = !ctx.isParent && ctx.me.event_permission === "approval";
-  const title = !event ? "Add to calendar" : mode === "edit" ? "Edit event" : event.kind === "slot" ? "Activity slot" : "Event";
+  const title = review ? "Tasks for this activity" : !event ? "Add to calendar" : mode === "edit" ? "Edit event" : event.kind === "slot" ? "Activity slot" : "Event";
   const creatorId = event?.created_by ?? ctx.userId;
   const canChangeSharing = !event || ctx.isParent || event.created_by === ctx.userId;
   const canChangeVisibility = !event || event.created_by === ctx.userId;
@@ -154,6 +272,13 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
             🔒 {addBlocked ? "A parent has turned off adding events for you." : "A parent has paused adding to the calendar for you right now."}
             {blocked?.note ? ` “${blocked.note}”` : ""}
           </p>
+        ) : review ? (
+          <TaskReview
+            event={review.event}
+            cards={review.cards}
+            onChange={(cards) => setReview({ ...review, cards })}
+            onDone={onClose}
+          />
         ) : event && mode === "view" ? (
           <>
             <EventSummary event={event} invites={eventInvites} />
@@ -207,23 +332,58 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                   <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">A parent will approve this before everyone sees it.</p>
                 )}
                 <Field label="What">
-                  <FavInput category="event" name="title" required maxLength={200} placeholder="Soccer practice" defaultValue={event?.title} autoFocus={!event} />
+                  <FavInput category="event" name="title" required maxLength={200} placeholder="Soccer practice" defaultValue={event?.title} autoFocus={!event} onValue={setWhat} />
+                </Field>
+                <Field label="Date">
+                  <Input name="date" type="date" required value={date} min={event && date < today ? undefined : today} onChange={(e) => setDate(e.target.value)} />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Date">
-                    <Input name="date" type="date" required value={date} min={event && date < today ? undefined : today} onChange={(e) => setDate(e.target.value)} />
-                  </Field>
-                  <Field label="Time">
+                  <Field label="Starts">
                     <Input
                       name="start_time"
                       type="time"
+                      required
                       value={startTime}
                       min={date === today && !event ? nowHHMM(tz) : undefined}
                       onChange={(e) => setStartTime(e.target.value)}
                     />
                   </Field>
+                  <Field label="Ends">
+                    <Input name="end_time" type="time" required min={startTime || undefined} defaultValue={event?.ends_at ? formatTime(event.ends_at, tz) : undefined} />
+                  </Field>
                 </div>
-                <LocationPicker value={place} onChange={setPlace} />
+                <LocationPicker value={place} onChange={setPlace} label={isSlot ? "Where (optional)" : "📍 Drop-off — where it starts"} />
+                {!isSlot && (
+                  <LocationPicker
+                    key={endPlace ? `${endPlace.lat},${endPlace.lng}` : "no-end"}
+                    value={endPlace}
+                    onChange={setEndPlace}
+                    label="🏁 Pick-up — where it ends"
+                    extra={
+                      place &&
+                      !(endPlace && endPlace.lat === place.lat && endPlace.lng === place.lng) && (
+                        <button
+                          type="button"
+                          onClick={() => setEndPlace(place)}
+                          className="self-start rounded-full border border-ink px-3 py-1.5 text-sm font-semibold"
+                        >
+                          ↩︎ Same as drop-off
+                        </button>
+                      )
+                    }
+                  />
+                )}
+                {activityTasks.length > 0 && (
+                  <label className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3">
+                    <span className="flex-1 text-[15px]">
+                      <span className="block font-semibold">✅ Send the tasks for “{what.trim()}”</span>
+                      <span className="block text-sm text-muted">
+                        {activityTasks.length} {activityTasks.length === 1 ? "task" : "tasks"} — you can check them before they&apos;re sent
+                      </span>
+                    </span>
+                    <Switch label="Send the activity's tasks" checked={sendTasks} onChange={setSendTasks} />
+                  </label>
+                )}
 
                 {!isSlot && canChangeVisibility && (
                   <div>
@@ -305,14 +465,6 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
               </div>
 
               <div className="mt-4 border-t border-line/70">
-                <More icon="⏰" title="End time / all day">
-                  <Field label="Ends">
-                    <Input name="end_time" type="time" min={startTime || undefined} defaultValue={event?.ends_at ? formatTime(event.ends_at, tz) : undefined} />
-                  </Field>
-                  <label className="flex items-center gap-2 text-[15px]">
-                    <input type="checkbox" name="all_day" defaultChecked={event?.all_day && !!event} className="h-5 w-5 accent-brand-600" /> All day
-                  </label>
-                </More>
                 <More icon="📝" title="Notes">
                   <textarea
                     name="description"
@@ -375,7 +527,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
                 </Button>
               )}
               <Button type="submit" disabled={pending} className="flex-1" flash={flash ? { kind: "error", text: flash } : null}>
-                {pending ? "Saving…" : "Save"}
+                {pending ? "Saving…" : event ? "Save" : "Create"}
               </Button>
             </div>
           </form>
@@ -412,11 +564,21 @@ function EventSummary({ event, invites }: { event: CalendarEvent; invites: Event
         🗓️ {formatDay(dateInZone(new Date(event.starts_at), tz), { weekday: "long" })}
         {event.all_day ? " · all day" : ` · ${formatTime(event.starts_at, tz)}${event.ends_at ? `–${formatTime(event.ends_at, tz)}` : ""}`}
       </p>
-      {event.location && <p>📍 {shortAddress(event.location)}</p>}
+      {event.location && (
+        <div>
+          <p>📍 {event.end_location ? "Drop-off: " : ""}{shortAddress(event.location)}</p>
+          {event.lat != null && <MapsButton lat={event.lat} lng={event.lng!} className="mt-1.5" />}
+        </div>
+      )}
+      {event.end_location && (
+        <div>
+          <p>🏁 Pick-up: {event.end_location === event.location ? "same place" : shortAddress(event.end_location)}</p>
+          {event.end_lat != null && event.end_location !== event.location && <MapsButton lat={event.end_lat} lng={event.end_lng!} className="mt-1.5" />}
+        </div>
+      )}
       {event.assigned_to && <p>👤 For {name(event.assigned_to) ?? "a former member"}</p>}
       {going.length > 0 && <p>👥 Going: {going.map((i) => name(i.user_id) ?? "?").join(", ")}{!event.invitees_can_edit && " · they can only view"}</p>}
       {declined.length > 0 && <p className="text-muted">🙅 Declined: {declined.map((i) => name(i.user_id) ?? "?").join(", ")}</p>}
-      {event.lat != null && <MapsButton lat={event.lat} lng={event.lng!} />}
       {event.description && <p className="whitespace-pre-wrap text-muted">📝 {event.description}</p>}
       <p className="text-sm text-muted">Added by {name(event.created_by) ?? "a former member"}</p>
     </div>

@@ -1,4 +1,4 @@
-# Family Planner — full list to check (updated 29 Dec 2026, after the audit)
+# Family Planner — full list to check (updated 29 Dec 2026)
 
 Open **https://damic3.github.io/family-planner/** on your phone. If the app is already on your Home Screen, close it fully and open it again so it updates.
 Tick each box as you go. Where it says *second phone*, use another family member's account (a child account is best).
@@ -15,7 +15,12 @@ Tick each box as you go. Where it says *second phone*, use another family member
 - [ ] ‹ › move by month (Month view) or day (Day view). **Today** jumps back.
 
 ## 2. Events
-- [ ] Red **+** (top right): fill in What, Date, Time and Where, then Save. The button turns into "✓ …" and a green message appears at the top.
+- [ ] Red **+** (top right): fill in What, Date, **Starts**, **Ends**, **📍 Drop-off** and **🏁 Pick-up**, then **Create**. A green message appears at the top.
+- [ ] There are **no all-day events**. Start and end times are both required, and the end must be after the start.
+- [ ] **🏁 Pick-up — where it ends** can be a different place from the drop-off. **↩︎ Same as drop-off** fills it in with one tap.
+- [ ] Leaving out the pick-up → "Add the pick-up — where it ends (or tap Same as drop-off)".
+- [ ] Event details show **📍 Drop-off** and **🏁 Pick-up**, each with its own **Open in Google Maps** (or "same place").
+- [ ] Editing an older event that has no pick-up yet: the pick-up starts out the same as the drop-off.
 - [ ] There's **no "Who's it for"** any more. Instead there's a **Who's going** list of tickboxes, one per person.
 - [ ] **Your own tickbox is already ticked**. Untick it to make the event just for other people (tick them instead).
 - [ ] Untick everyone → "✕ Tick at least one person who's going" and nothing is saved.
@@ -63,10 +68,30 @@ Tick each box as you go. Where it says *second phone*, use another family member
 - [ ] The meal box has ☆ favourites (see 9).
 
 ## 6. Tasks tab
-- [ ] No points anywhere: no points box, no ★ numbers, no leaderboard.
-- [ ] The due date can't be in the past.
-- [ ] Ticking a task shows "Done! 🎉". Deleting one shows "Task deleted".
-- [ ] Children have only 4 tabs (Calendar, Map, Meals, Tasks); the Chores tab is gone. Parents also have **Manage**.
+- [ ] Two tabs: **My tasks** and **All tasks**.
+- [ ] **My tasks**: your to-dos, **Up for grabs** (tasks nobody is doing yet, each with **Pick up**), and Done.
+- [ ] **Pick up** → "✓ It's yours". The task moves to that person, and nobody else can pick it up after them.
+- [ ] **All tasks** has filters: **Who** (Everyone / Not assigned yet / a person), **To do / Done / All**, and **Any time / Overdue / Today / This week**.
+- [ ] Tasks show when they're due (date, plus time when set) and which event they're for.
+- [ ] **Children can't add, change or delete tasks**. They don't get the Add form; they can tick off their own tasks and pick up open ones.
+- [ ] Parents: **Add a task**, for **anyone** (any child, other or parent) or "Anyone (someone picks it up)", with a due date and an optional time.
+- [ ] A due date or time in the past is refused.
+- [ ] No points anywhere.
+- [ ] Children have 4 tabs (Calendar, Map, Meals, Tasks); parents also have **Manage**.
+
+## 6b. Tasks that make an activity happen (parents)
+- [ ] **Manage → ✅ Tasks that make an activity happen** (also linked from Favourites).
+- [ ] **1. Choose the activity**: your ★ favourite events and activity ideas are listed. Or type one and tap **Choose**.
+- [ ] **2. Tasks for that activity**: add task cards, each with **Who** (a person, or **Assign later (anyone)**) and **Due**:
+  - the evening before (18:00)
+  - before it starts
+  - by the time it ends
+- [ ] Each card can be renamed, reassigned, retimed or removed (✕). Each change shows a message.
+- [ ] Create that activity with **+** (type its name, or pick it from ★ favourites). A green **"✅ Send the tasks for …"** switch appears, on to start with.
+- [ ] Tap **Create** → **Tasks for this activity** shows the cards with the due times worked out from the event. Change anything (task, who, due), remove one, or **+ Add a task**.
+- [ ] **Send N tasks** → "✓ N tasks sent". Each person gets them under My tasks with a notification; unassigned ones appear under **Up for grabs**.
+- [ ] **Don't send** (or the switch turned off) → the event is created without tasks.
+- [ ] Children never see the switch or the setup page.
 
 ## 7. Shopping (🛒 top bar)
 - [ ] **📋 Copy list** → the button flashes "✓ Copied to clipboard".

@@ -17,10 +17,16 @@ export function LocationPicker({
   value,
   onChange,
   onSaved,
+  label = "Where",
+  extra,
 }: {
   value: Place | null;
   onChange: (p: Place | null) => void;
   onSaved?: () => void;
+  /** Heading above the picker, e.g. "Drop-off — where it starts". */
+  label?: string;
+  /** Extra buttons next to the saved places (e.g. "Same as drop-off"). */
+  extra?: React.ReactNode;
 }) {
   const [places, setPlaces] = useState<SavedPlace[]>([]);
   const [query, setQuery] = useState("");
@@ -70,7 +76,8 @@ export function LocationPicker({
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-semibold text-ink">Where</span>
+      <span className="text-sm font-semibold text-ink">{label}</span>
+      {extra}
 
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {!home && (

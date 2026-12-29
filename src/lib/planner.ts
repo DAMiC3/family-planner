@@ -133,36 +133,52 @@ export function announceChange() {
 }
 
 /** Read the shared fields of the event sheet (add + edit). */
-function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | null, placeOptional = false, existing?: CalendarEvent) {
+const placeText = (p: Place) => (p.name === p.address ? p.address.slice(0, 200) : `${p.name} — ${p.address}`.slice(0, 200));
+
+/**
+ * Every event has a start and an end time (no all-day events) and, apart from activity slots,
+ * a drop-off place (where it starts) and a pick-up place (where it ends).
+ */
+function eventFields(
+  ctx: FamilyContextValue,
+  form: FormData,
+  place: Place | null,
+  endPlace: Place | null,
+  placeOptional = false,
+  existing?: CalendarEvent,
+) {
   const tz = ctx.family.timezone;
   const title = requiredStr(form, "title", "What");
-  if (!place && !placeOptional) throw new FieldError("Add where it is");
+  if (!place && !placeOptional) throw new FieldError("Add the drop-off — where it starts");
+  if (!endPlace && !placeOptional) throw new FieldError("Add the pick-up — where it ends (or tap Same as drop-off)");
   const date = isoDate(form, "date");
   if (!date) throw new FieldError("Pick a date");
   const startTime = str(form, "start_time", 5);
   const endTime = str(form, "end_time", 5);
-  if ((startTime && !TIME_RE.test(startTime)) || (endTime && !TIME_RE.test(endTime))) throw new FieldError("Invalid time");
-  const allDay = form.get("all_day") === "on" || !startTime;
-  const startsAt = zonedLocalToUtcIso(allDay ? date : `${date}T${startTime}`, tz);
-  const endsAt = !allDay && endTime ? zonedLocalToUtcIso(`${date}T${endTime}`, tz) : null;
-  if (endsAt && endsAt <= startsAt) throw new FieldError("The end time must be after the start time");
+  if (!startTime) throw new FieldError("Pick a start time");
+  if (!endTime) throw new FieldError("Pick an end time");
+  if (!TIME_RE.test(startTime) || !TIME_RE.test(endTime)) throw new FieldError("Invalid time");
+  const startsAt = zonedLocalToUtcIso(`${date}T${startTime}`, tz);
+  const endsAt = zonedLocalToUtcIso(`${date}T${endTime}`, tz);
+  if (endsAt <= startsAt) throw new FieldError("The end time must be after the start time");
   // No new events (or moved events) in the past. Leaving an old event's time alone is fine.
   // Compare instants: the database writes "…+00:00" and the app "….000Z" for the same time.
-  const timeChanged = !existing || new Date(existing.starts_at).getTime() !== new Date(startsAt).getTime() || existing.all_day !== allDay;
-  if (timeChanged) {
-    if (allDay ? date < todayInZone(tz) : new Date(startsAt).getTime() < Date.now() - 60_000) {
-      throw new FieldError(allDay ? "That day is already over — pick today or later" : "That time has already passed — pick a later time");
-    }
+  const timeChanged = !existing || new Date(existing.starts_at).getTime() !== new Date(startsAt).getTime() || existing.all_day;
+  if (timeChanged && new Date(startsAt).getTime() < Date.now() - 60_000) {
+    throw new FieldError("That time has already passed — pick a later time");
   }
   return {
     title,
-    location: !place ? null : place.name === place.address ? place.address.slice(0, 200) : `${place.name} — ${place.address}`.slice(0, 200),
+    location: place ? placeText(place) : null,
     lat: place?.lat ?? null,
     lng: place?.lng ?? null,
+    end_location: endPlace ? placeText(endPlace) : null,
+    end_lat: endPlace?.lat ?? null,
+    end_lng: endPlace?.lng ?? null,
     description: str(form, "description", 2000),
     starts_at: startsAt,
-    ends_at: endsAt,
-    all_day: allDay,
+    ends_at: endsAt as string | null,
+    all_day: false,
     // "Who's it for" is now just who's ticked (invites); kept empty on new saves.
     assigned_to: null as string | null,
   };
@@ -185,12 +201,12 @@ export function canDeleteEvent(ctx: FamilyContextValue, e: CalendarEvent) {
   return ctx.isParent || (e.kind === "event" && e.created_by === ctx.userId);
 }
 
-export async function addEvent(ctx: FamilyContextValue, form: FormData, place: Place | null) {
+export async function addEvent(ctx: FamilyContextValue, form: FormData, place: Place | null, endPlace: Place | null): Promise<CalendarEvent> {
   const tz = ctx.family.timezone;
   const isSlot = form.get("kind") === "slot";
   if (isSlot && !ctx.isParent) throw new FieldError("Only parents can add activity slots");
   if (!ctx.isParent && ctx.me.event_permission === "blocked") throw new FieldError("A parent has turned off adding events for you");
-  const fields = eventFields(ctx, form, place, isSlot); // activity slots don't need a place
+  const fields = eventFields(ctx, form, place, endPlace, isSlot); // activity slots don't need a place
   const closeDate = isoDate(form, "close_date");
   const closeTime = str(form, "close_time", 5);
   if (closeTime && !TIME_RE.test(closeTime)) throw new FieldError("Invalid time");
@@ -213,7 +229,7 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
       invitees_can_edit: form.get("invitees_can_edit") !== "false",
       visibility: form.get("visibility") === "private" ? "private" : "public",
     })
-    .select("id")
+    .select("*")
     .single();
   check(error);
 
@@ -226,6 +242,7 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
     }
   }
   announceChange();
+  return data!;
 }
 
 export async function updateEvent(
@@ -234,9 +251,10 @@ export async function updateEvent(
   invites: EventInvite[],
   form: FormData,
   place: Place | null,
+  endPlace: Place | null,
 ) {
   if (!canEditEvent(ctx, event, invites)) throw new FieldError("You can't change this event");
-  const fields = eventFields(ctx, form, place, event.kind === "slot", event);
+  const fields = eventFields(ctx, form, place, endPlace, event.kind === "slot", event);
   const patch: {
     [K in keyof ReturnType<typeof eventFields>]?: ReturnType<typeof eventFields>[K];
   } & {
@@ -316,9 +334,17 @@ export async function deleteEvent(ctx: FamilyContextValue, id: string) {
 
 // ---------------------------------------------------------------- tasks
 
+/** Parents give tasks to anyone (or to nobody yet, so anyone can pick it up). */
 export async function addTask(ctx: FamilyContextValue, form: FormData) {
+  if (!ctx.isParent) throw new FieldError("Only parents can add tasks");
+  const tz = ctx.family.timezone;
   const due = isoDate(form, "due_date");
-  if (due && due < todayInZone(ctx.family.timezone)) throw new FieldError("The due date has already passed");
+  const time = str(form, "due_time", 5);
+  if (time && !TIME_RE.test(time)) throw new FieldError("Invalid time");
+  if (time && !due) throw new FieldError("Pick a due date for that time");
+  if (due && due < todayInZone(tz)) throw new FieldError("The due date has already passed");
+  const dueAt = due && time ? zonedLocalToUtcIso(`${due}T${time}`, tz) : null;
+  if (dueAt && new Date(dueAt).getTime() < Date.now()) throw new FieldError("That time has already passed");
   check(
     (
       await ctx.supabase.from("tasks").insert({
@@ -326,10 +352,24 @@ export async function addTask(ctx: FamilyContextValue, form: FormData) {
         title: requiredStr(form, "title", "Task"),
         notes: str(form, "notes", 2000),
         due_date: due,
+        due_at: dueAt,
         assigned_to: assignee(form, ctx),
       })
     ).error,
   );
+}
+
+/** Take an open task (nobody assigned yet) as your own. */
+export async function pickUpTask(ctx: FamilyContextValue, id: string) {
+  const res = await ctx.supabase
+    .from("tasks")
+    .update({ assigned_to: ctx.userId })
+    .eq("id", id)
+    .eq("family_id", ctx.family.id)
+    .is("assigned_to", null)
+    .select("id");
+  check(res.error);
+  if (!res.data?.length) throw new FieldError("Someone else just picked that one up");
 }
 
 export async function toggleTask(ctx: FamilyContextValue, id: string, done: boolean) {
@@ -345,6 +385,7 @@ export async function toggleTask(ctx: FamilyContextValue, id: string, done: bool
 }
 
 export async function deleteTask(ctx: FamilyContextValue, id: string) {
+  if (!ctx.isParent) throw new FieldError("Only parents can delete tasks");
   checkChanged(await ctx.supabase.from("tasks").delete().eq("id", id).eq("family_id", ctx.family.id).select("id"));
 }
 

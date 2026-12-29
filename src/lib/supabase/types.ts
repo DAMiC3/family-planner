@@ -121,6 +121,10 @@ export type CalendarEvent = {
   chosen_request_id: string | null;
   lat: number | null;
   lng: number | null;
+  /** Where it ends / pick-up (can differ from the drop-off). */
+  end_location: string | null;
+  end_lat: number | null;
+  end_lng: number | null;
   driver_id: string | null;
   status: EventStatus;
   visibility: "public" | "private";
@@ -142,6 +146,8 @@ export type Task = {
   title: string;
   notes: string | null;
   due_date: string | null;
+  /** Due at an exact time (set for tasks that come from an activity, or when a time is picked). */
+  due_at: string | null;
   points: number;
   assigned_to: string | null;
   completed_at: string | null;
@@ -150,6 +156,22 @@ export type Task = {
   created_by: string;
   created_at: string;
   updated_at: string;
+};
+
+export type DueWhen = "day_before" | "before_start" | "by_end";
+
+/** A task that's sent automatically when an activity is put on the calendar. */
+export type ActivityTaskTemplate = {
+  id: string;
+  family_id: string;
+  activity: string;
+  title: string;
+  /** null = assign later (anyone can pick it up). */
+  assigned_to: string | null;
+  due_when: DueWhen;
+  position: number;
+  created_by: string | null;
+  created_at: string;
 };
 
 export type ShoppingList = {
@@ -334,6 +356,9 @@ export type Database = {
               | "chosen_request_id"
               | "lat"
               | "lng"
+              | "end_location"
+              | "end_lat"
+              | "end_lng"
               | "driver_id"
               | "status"
               | "visibility"
@@ -346,11 +371,16 @@ export type Database = {
             >
           >
       >;
+      activity_task_templates: Table<
+        ActivityTaskTemplate,
+        Pick<ActivityTaskTemplate, "family_id" | "activity" | "title"> & Partial<Pick<ActivityTaskTemplate, "assigned_to" | "due_when" | "position">>,
+        Partial<Pick<ActivityTaskTemplate, "activity" | "title" | "assigned_to" | "due_when" | "position">>
+      >;
       tasks: Table<
         Task,
         Pick<Task, "family_id" | "title"> &
           Partial<
-            Pick<Task, "notes" | "due_date" | "points" | "assigned_to" | "completed_at" | "completed_by">
+            Pick<Task, "notes" | "due_date" | "due_at" | "points" | "assigned_to" | "completed_at" | "completed_by" | "event_id">
           >
       >;
       shopping_lists: Table<ShoppingList, Pick<ShoppingList, "family_id"> & Partial<Pick<ShoppingList, "name">>>;

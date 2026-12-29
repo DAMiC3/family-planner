@@ -1,15 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { ActButton, ActionForm } from "@/components/action-form";
+import { useFamily } from "@/components/family-provider";
 import { Card, Input, PageHeader } from "@/components/ui";
 import { FAVORITE_CATEGORIES, addFavorite, removeFavorite, useFavorites } from "@/lib/favorites";
 
 /** Every favourite, by category: add and delete them here. They pop up when you type in that kind of box. */
 export function FavouritesView() {
   const favorites = useFavorites();
+  const { isParent } = useFamily();
   return (
     <>
       <PageHeader title="Favourites" subtitle="Only you see these. Tap ☆ in any box to star what you typed." />
+      {isParent && (
+        <Link href="/activity-tasks" className="mb-6 flex items-center gap-3 rounded-2xl border border-line/70 p-4 font-semibold">
+          <span aria-hidden>✅</span>
+          <span className="flex-1">
+            Tasks that make an activity happen
+            <span className="block text-sm font-normal text-muted">Set up the tasks that get sent when a favourite activity goes on the calendar.</span>
+          </span>
+          <span className="text-muted">›</span>
+        </Link>
+      )}
       <div className="grid gap-6 md:grid-cols-2">
         {FAVORITE_CATEGORIES.map((c) => {
           const items = favorites.filter((f) => f.category === c.key);
