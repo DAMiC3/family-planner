@@ -152,7 +152,7 @@ Tick each box as you go. Where it says *second phone*, use another family member
 ## 12. Removed today
 - [ ] No cars, routes, drivers, drop-off/pick-up or "assign a car" tasks anywhere.
 - [ ] No points or rewards.
-- [ ] No Chores tab.
+- [ ] No Chores tab, and no chores on the Manage page (no Chores list, no "Give a chore"). Parents give work through **Tasks** or activity tasks.
 
 ---
 

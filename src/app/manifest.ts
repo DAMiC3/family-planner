@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: `${BASE_PATH}/`,
     name: "Family Planner",
     short_name: "Planner",
-    description: "Calendar, chores, shopping lists and meal plans for the whole family.",
+    description: "Calendar, tasks, shopping lists and meal plans for the whole family.",
     start_url: `${BASE_PATH}/calendar/`,
     scope: `${BASE_PATH}/`,
     display: "standalone",

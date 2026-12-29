@@ -19,7 +19,7 @@ export default function Home() {
       <img src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/icons/icon.svg`} alt="" width={88} height={88} />
       <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Family Planner</h1>
       <p className="max-w-xl text-lg text-zinc-600">
-        One place for the family calendar, chores, shopping lists and what&apos;s for dinner — shared with everyone
+        One place for the family calendar, tasks, shopping lists and what&apos;s for dinner — shared with everyone
         at home.
       </p>
       <Link href="/login" className="rounded-lg bg-brand-600 px-5 py-2.5 font-medium text-white hover:bg-brand-500">

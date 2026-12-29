@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Family Planner", template: "%s · Family Planner" },
-  description: "Calendar, chores, shopping lists and meal plans for the whole family.",
+  description: "Calendar, tasks, shopping lists and meal plans for the whole family.",
   applicationName: "Family Planner",
   manifest: withBase("/manifest.webmanifest"),
   icons: {

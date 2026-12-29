@@ -3,47 +3,34 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ActButton, ActionForm } from "@/components/action-form";
 import { ALL_CHILDREN, ChildSheet } from "@/components/child-sheet";
-import { FavInput } from "@/components/fav-input";
-import { PeoplePicker } from "@/components/people-picker";
 import { useFamily } from "@/components/family-provider";
-import { Avatar, Card, Empty, Field, Input, PageHeader, Skeleton } from "@/components/ui";
-import { formatDay, todayInZone } from "@/lib/dates";
+import { Avatar, Card, Empty, PageHeader, Skeleton } from "@/components/ui";
 import { check } from "@/lib/form";
-import { addTask, toggleTask } from "@/lib/planner";
 import { useFamilyQuery } from "@/lib/use-family-query";
 
-/** Parents' hub: what needs attention, chores per child, and family settings. */
+/** Parents' hub: what needs attention, the children's settings, and family settings. */
 export function ManageView() {
   const ctx = useFamily();
   const { family, members, isParent } = ctx;
   const router = useRouter();
   const [child, setChild] = useState<string | null>(null);
-  const [chorePeople, setChorePeople] = useState<string[]>([]);
-  const [choreKey, setChoreKey] = useState(0);
-  const today = todayInZone(family.timezone);
 
   useEffect(() => {
     if (!isParent) router.replace("/tasks");
   }, [isParent, router]);
 
-  const { data, error, reload } = useFamilyQuery(
+  const { data, error } = useFamilyQuery(
     async ({ supabase }) => {
-      const [pending, tasks] = await Promise.all([
-        supabase.from("events").select("id", { count: "exact", head: true }).eq("family_id", family.id).eq("status", "pending"),
-        supabase.from("tasks").select("*").eq("family_id", family.id).order("due_date", { ascending: true, nullsFirst: false }).limit(300),
-      ]);
+      const pending = await supabase.from("events").select("id", { count: "exact", head: true }).eq("family_id", family.id).eq("status", "pending");
       check(pending.error);
-      check(tasks.error);
-      return { pending: pending.count ?? 0, tasks: tasks.data! };
+      return { pending: pending.count ?? 0 };
     },
     [],
-    ["events", "tasks"],
+    ["events"],
   );
 
   if (!isParent) return null;
-  const kids = members.filter((m) => m.role !== "parent");
 
   return (
     <>
@@ -118,75 +105,6 @@ export function ManageView() {
           </ul>
         </Card>
 
-        <Card title="Chores">
-          {!data ? (
-            <Skeleton />
-          ) : kids.length === 0 ? (
-            <Empty>Invite your children (Family, roles & invites) to give them chores.</Empty>
-          ) : (
-            <ul className="space-y-5">
-              {kids.map((k) => {
-                const mine = data.tasks.filter((t) => (t.assignees ?? []).includes(k.user_id));
-                const open = mine.filter((t) => !t.completed_at);
-                return (
-                  <li key={k.user_id}>
-                    <p className="mb-1 flex items-center gap-2 font-semibold">
-                      <Avatar name={k.display_name} color={k.color} src={k.avatar_url} />
-                      <span className="flex-1">{k.display_name}</span>
-                    </p>
-                    {open.length === 0 ? (
-                      <p className="pl-8 text-sm text-muted">No open chores</p>
-                    ) : (
-                      <ul className="space-y-1 pl-8">
-                        {open.map((t) => (
-                          <li key={t.id} className="flex items-center gap-2 text-[15px]">
-                            <ActButton
-                              run={async () => {
-                                await toggleTask(ctx, t.id, false);
-                                await reload();
-                              }}
-                              label="Mark done"
-                              success="Chore done"
-                              className="h-5 w-5 shrink-0 rounded border border-zinc-400"
-                            >
-                              {""}
-                            </ActButton>
-                            <span className={`flex-1 ${t.due_date && t.due_date < today ? "text-red-600" : ""}`}>{t.title}</span>
-                            {t.due_date && <span className="text-xs text-muted">{t.due_date === today ? "Today" : formatDay(t.due_date)}</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Card>
-
-        <Card title="Give a chore">
-          <ActionForm
-            onSubmit={async (f) => {
-              await addTask(ctx, f);
-              setChorePeople([]);
-              setChoreKey((k) => k + 1);
-              await reload();
-            }}
-            submitLabel="Add chore"
-            successMessage="Chore added"
-          >
-            <Field label="Chore">
-              <FavInput category="task" name="title" required maxLength={200} placeholder="Feed the dog" />
-            </Field>
-            <div>
-              <span className="mb-1.5 block text-sm font-semibold">For</span>
-              <PeoplePicker key={choreKey} value={chorePeople} onChange={setChorePeople} name="assignees" />
-            </div>
-            <Field label="Due">
-              <Input name="due_date" type="date" defaultValue={today} min={today} />
-            </Field>
-          </ActionForm>
-        </Card>
       </div>
       <ChildSheet target={child} onClose={() => setChild(null)} />
     </>
