@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ActButton, ActionForm, RunButton } from "@/components/action-form";
 import { FavInput } from "@/components/fav-input";
+import { PeoplePicker } from "@/components/people-picker";
 import { useFamily, type FamilyContextValue } from "@/components/family-provider";
 import { Avatar, Card, Empty, Field, Input, PageHeader, RestrictedNotice, Select, Skeleton } from "@/components/ui";
 import { addDays, dateInZone, formatDay, formatTime, startOfWeek, todayInZone } from "@/lib/dates";
@@ -30,6 +31,8 @@ export function TasksView() {
   const [status, setStatus] = useState<Status>("open");
   const [due, setDue] = useState<Due>("any");
   const [now] = useState(() => Date.now());
+  const [people, setPeople] = useState<string[]>([]);
+  const [formKey, setFormKey] = useState(0);
 
   const { data, error, reload } = useFamilyQuery(
     async ({ supabase }) => {
@@ -59,12 +62,14 @@ export function TasksView() {
     return d >= today && d <= weekEnd;
   };
 
-  const mineOpen = all.filter((t) => t.assigned_to === userId && !t.completed_at);
-  const mineDone = all.filter((t) => t.assigned_to === userId && t.completed_at).slice(0, 15);
-  const up = all.filter((t) => !t.assigned_to && !t.completed_at);
+  const has = (t: Task, id: string) => (t.assignees ?? []).includes(id);
+  const nobody = (t: Task) => !(t.assignees ?? []).length;
+  const mineOpen = all.filter((t) => has(t, userId) && !t.completed_at);
+  const mineDone = all.filter((t) => has(t, userId) && t.completed_at).slice(0, 15);
+  const up = all.filter((t) => nobody(t) && !t.completed_at);
   const filtered = all.filter(
     (t) =>
-      (who === "any" || (who === "open" ? !t.assigned_to : t.assigned_to === who)) &&
+      (who === "any" || (who === "open" ? nobody(t) : has(t, who))) &&
       (status === "all" || (status === "open" ? !t.completed_at : Boolean(t.completed_at))) &&
       matchesDue(t),
   );
@@ -140,6 +145,8 @@ export function TasksView() {
               <ActionForm
                 onSubmit={async (f) => {
                   await addTask(ctx, f);
+                  setPeople([]);
+                  setFormKey((k) => k + 1);
                   await reload();
                 }}
                 submitLabel="Add task"
@@ -148,16 +155,10 @@ export function TasksView() {
                 <Field label="Task">
                   <FavInput category="task" name="title" required maxLength={200} placeholder="Empty the dishwasher" />
                 </Field>
-                <Field label="Who">
-                  <Select name="assigned_to" defaultValue="">
-                    <option value="">Anyone (someone picks it up)</option>
-                    {members.map((m) => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.display_name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                <div>
+                  <span className="mb-1.5 block text-sm font-semibold">Who</span>
+                  <PeoplePicker key={formKey} value={people} onChange={setPeople} name="assignees" />
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Due">
                     <Input name="due_date" type="date" min={today} />
@@ -198,10 +199,10 @@ function TaskList({
   return (
     <ul className="divide-y divide-zinc-100">
       {tasks.map((t) => {
-        const who = t.assigned_to ? memberById.get(t.assigned_to) : undefined;
+        const people = (t.assignees ?? []).map((id) => memberById.get(id)).filter((m) => m !== undefined);
         const day = dueDay(t, tz);
         const overdue = !t.completed_at && ((t.due_at && new Date(t.due_at).getTime() < now) || (!t.due_at && day && day < today));
-        const canTick = ctx.isParent || t.assigned_to === ctx.userId || !t.assigned_to;
+        const canTick = ctx.isParent || !(t.assignees ?? []).length || (t.assignees ?? []).includes(ctx.userId);
         return (
           <li key={t.id} className="flex items-center gap-3 py-2.5 text-sm">
             <ActButton
@@ -227,8 +228,15 @@ function TaskList({
                 </span>
               )}
             </span>
-            {who ? (
-              (showWho || who.user_id !== ctx.userId) && <Avatar name={who.display_name} color={who.color} src={who.avatar_url} />
+            {people.length ? (
+              (showWho || people.length > 1 || people[0]!.user_id !== ctx.userId) && (
+                <span className="flex shrink-0 -space-x-1.5">
+                  {people.slice(0, 4).map((m) => (
+                    <Avatar key={m!.user_id} name={m!.display_name} color={m!.color} src={m!.avatar_url} />
+                  ))}
+                  {people.length > 4 && <span className="flex h-6 items-center pl-2.5 text-xs text-muted">+{people.length - 4}</span>}
+                </span>
+              )
             ) : (
               !t.completed_at && (
                 <RunButton run={async () => { await pickUpTask(ctx, t.id); await reload(); }} success="It's yours" className="shrink-0 px-3 py-1.5 text-xs" disabled={blocked}>

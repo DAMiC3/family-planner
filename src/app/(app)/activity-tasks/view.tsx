@@ -2,15 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ActButton, ActionForm } from "@/components/action-form";
+import { ActButton, RunButton } from "@/components/action-form";
 import { FavInput } from "@/components/fav-input";
 import { useFamily } from "@/components/family-provider";
+import { PeoplePicker } from "@/components/people-picker";
+import { TimingPicker, describeTiming } from "@/components/timing-picker";
 import { toast } from "@/components/toast";
-import { Card, Field, Input, PageHeader, Select, Skeleton } from "@/components/ui";
-import { DUE_WHEN, addTemplate, deleteTemplate, loadTemplates, norm, templatesFor, updateTemplate } from "@/lib/activity-tasks";
+import { Card, Field, Input, PageHeader, Skeleton } from "@/components/ui";
+import { addTemplate, deleteTemplate, loadTemplates, norm, templatesFor, updateTemplate, type TemplateDraft } from "@/lib/activity-tasks";
 import { useFavorites } from "@/lib/favorites";
 import { errorMessage } from "@/lib/form";
-import type { ActivityTaskTemplate, DueWhen } from "@/lib/supabase/types";
+import type { ActivityTaskTemplate } from "@/lib/supabase/types";
 
 /** Parents: the tasks that make each favourite activity happen. They're sent when the activity is put on the calendar. */
 export function ActivityTasksView() {
@@ -98,45 +100,43 @@ export function ActivityTasksView() {
                   <TemplateCard key={t.id} t={t} n={i + 1} onChanged={reload} />
                 ))}
               </ul>
-              <ActionForm
-                key={activity}
-                onSubmit={async (f) => {
-                  await addTemplate(ctx, activity, f, mine.length);
-                  await reload();
-                }}
-                submitLabel="Add task"
-                successMessage="Task added"
-              >
-                <Field label="Task">
-                  <FavInput category="task" name="title" required maxLength={200} placeholder="Pack the soccer kit" />
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Who">
-                    <Select name="assigned_to" defaultValue="">
-                      <option value="">Assign later (anyone)</option>
-                      {ctx.members.map((m) => (
-                        <option key={m.user_id} value={m.user_id}>
-                          {m.display_name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Due">
-                    <Select name="due_when" defaultValue="before_start">
-                      {DUE_WHEN.map((d) => (
-                        <option key={d.key} value={d.key}>
-                          {d.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-              </ActionForm>
+              <NewTemplate activity={activity} position={mine.length} onAdded={reload} />
             </>
           )}
         </Card>
       </div>
     </>
+  );
+}
+
+/** Add a task card: what, who (several or nobody yet) and when it must be done. */
+function NewTemplate({ activity, position, onAdded }: { activity: string; position: number; onAdded: () => Promise<void> }) {
+  const ctx = useFamily();
+  const [draft, setDraft] = useState<TemplateDraft>({ title: "", assignees: [], anchor: "start", offset: -30 });
+  const [v, setV] = useState(0);
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl bg-zinc-50 p-3">
+      <Field label="New task">
+        <FavInput key={v} category="task" maxLength={200} placeholder="Pack the soccer kit" onValue={(title) => setDraft({ ...draft, title })} aria-label="Task" />
+      </Field>
+      <div>
+        <span className="mb-1 block text-xs font-semibold text-muted">Who</span>
+        <PeoplePicker value={draft.assignees} onChange={(assignees) => setDraft({ ...draft, assignees })} emptyLabel="Assign later — anyone can pick it up" />
+      </div>
+      <TimingPicker anchor={draft.anchor} offset={draft.offset} onChange={(anchor, offset) => setDraft({ ...draft, anchor, offset })} />
+      <RunButton
+        className="self-start"
+        success="Task added"
+        run={async () => {
+          await addTemplate(ctx, activity, draft, position);
+          setDraft({ ...draft, title: "" });
+          setV((x) => x + 1);
+          await onAdded();
+        }}
+      >
+        Add task
+      </RunButton>
+    </div>
   );
 }
 
@@ -168,22 +168,10 @@ function TemplateCard({ t, n, onChanged }: { t: ActivityTaskTemplate; n: number;
           ✕
         </ActButton>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Select value={t.assigned_to ?? ""} onChange={(e) => save({ assigned_to: e.target.value || null }, "Saved")} className="py-2" aria-label="Who">
-          <option value="">Assign later (anyone)</option>
-          {ctx.members.map((m) => (
-            <option key={m.user_id} value={m.user_id}>
-              {m.display_name}
-            </option>
-          ))}
-        </Select>
-        <Select value={t.due_when} onChange={(e) => save({ due_when: e.target.value as DueWhen }, "Saved")} className="py-2" aria-label="Due">
-          {DUE_WHEN.map((d) => (
-            <option key={d.key} value={d.key}>
-              {d.label}
-            </option>
-          ))}
-        </Select>
+      <p className="mb-2 text-sm text-muted">⏰ {describeTiming(t.anchor, t.offset_minutes)}</p>
+      <div className="flex flex-col gap-3">
+        <PeoplePicker value={t.assignees ?? []} onChange={(assignees) => save({ assignees }, "Saved")} emptyLabel="Assign later — anyone can pick it up" />
+        <TimingPicker anchor={t.anchor} offset={t.offset_minutes} onChange={(anchor, offset_minutes) => save({ anchor, offset_minutes }, "Saved")} />
       </div>
     </li>
   );

@@ -30,6 +30,12 @@ const FIELD: Record<string, string> = {
   description: "notes",
   notes: "notes",
   assigned_to: "for",
+  assignees: "who",
+  due_at: "due",
+  end_location: "pick-up",
+  offset_minutes: "minutes before/after",
+  anchor: "start or end",
+  owner_going: "maker going",
   driver_id: "driver",
   completed_at: "done",
   completed_by: "done by",
@@ -59,7 +65,7 @@ const FIELD: Record<string, string> = {
   note: "note",
   email: "email",
 };
-const HIDDEN = new Set(["id", "family_id", "created_at", "updated_at", "lat", "lng", "created_by", "added_by", "list_id", "event_id", "requested_by", "invited_by", "user_id", "joined_at", "accepted_at"]);
+const HIDDEN = new Set(["id", "family_id", "created_at", "updated_at", "lat", "lng", "end_lat", "end_lng", "due_when", "position", "created_by", "added_by", "list_id", "event_id", "requested_by", "invited_by", "user_id", "joined_at", "accepted_at"]);
 const PEOPLE = new Set(["assigned_to", "driver_id", "completed_by", "target_user"]);
 
 function label(row: ChangeLogRow) {
@@ -100,6 +106,7 @@ export function HistoryView() {
   const nameOf = (id: unknown) => members.find((m) => m.user_id === id)?.display_name ?? (id ? "a former member" : "nobody");
   const show = (key: string, v: unknown): string => {
     if (v === null || v === undefined || v === "") return "—";
+    if (key === "assignees" && Array.isArray(v)) return v.length ? v.map(nameOf).join(", ") : "anyone";
     if (PEOPLE.has(key)) return nameOf(v);
     if (typeof v === "boolean") return v ? "yes" : "no";
     if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) {

@@ -6,8 +6,9 @@ import { useEffect, useState } from "react";
 import { ActButton, ActionForm } from "@/components/action-form";
 import { ALL_CHILDREN, ChildSheet } from "@/components/child-sheet";
 import { FavInput } from "@/components/fav-input";
+import { PeoplePicker } from "@/components/people-picker";
 import { useFamily } from "@/components/family-provider";
-import { Avatar, Card, Empty, Field, Input, PageHeader, Select, Skeleton } from "@/components/ui";
+import { Avatar, Card, Empty, Field, Input, PageHeader, Skeleton } from "@/components/ui";
 import { formatDay, todayInZone } from "@/lib/dates";
 import { check } from "@/lib/form";
 import { addTask, toggleTask } from "@/lib/planner";
@@ -19,6 +20,8 @@ export function ManageView() {
   const { family, members, isParent } = ctx;
   const router = useRouter();
   const [child, setChild] = useState<string | null>(null);
+  const [chorePeople, setChorePeople] = useState<string[]>([]);
+  const [choreKey, setChoreKey] = useState(0);
   const today = todayInZone(family.timezone);
 
   useEffect(() => {
@@ -123,7 +126,7 @@ export function ManageView() {
           ) : (
             <ul className="space-y-5">
               {kids.map((k) => {
-                const mine = data.tasks.filter((t) => t.assigned_to === k.user_id);
+                const mine = data.tasks.filter((t) => (t.assignees ?? []).includes(k.user_id));
                 const open = mine.filter((t) => !t.completed_at);
                 return (
                   <li key={k.user_id}>
@@ -165,6 +168,8 @@ export function ManageView() {
           <ActionForm
             onSubmit={async (f) => {
               await addTask(ctx, f);
+              setChorePeople([]);
+              setChoreKey((k) => k + 1);
               await reload();
             }}
             submitLabel="Add chore"
@@ -173,16 +178,10 @@ export function ManageView() {
             <Field label="Chore">
               <FavInput category="task" name="title" required maxLength={200} placeholder="Feed the dog" />
             </Field>
-            <Field label="For">
-              <Select name="assigned_to" defaultValue={kids[0]?.user_id ?? ""}>
-                <option value="">Anyone</option>
-                {members.map((m) => (
-                  <option key={m.user_id} value={m.user_id}>
-                    {m.display_name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <div>
+              <span className="mb-1.5 block text-sm font-semibold">For</span>
+              <PeoplePicker key={choreKey} value={chorePeople} onChange={setChorePeople} name="assignees" />
+            </div>
             <Field label="Due">
               <Input name="due_date" type="date" defaultValue={today} min={today} />
             </Field>

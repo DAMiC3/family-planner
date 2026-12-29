@@ -74,7 +74,9 @@ Tick each box as you go. Where it says *second phone*, use another family member
 - [ ] **All tasks** has filters: **Who** (Everyone / Not assigned yet / a person), **To do / Done / All**, and **Any time / Overdue / Today / This week**.
 - [ ] Tasks show when they're due (date, plus time when set) and which event they're for.
 - [ ] **Children can't add, change or delete tasks**. They don't get the Add form; they can tick off their own tasks and pick up open ones.
-- [ ] Parents: **Add a task**, for **anyone** (any child, other or parent) or "Anyone (someone picks it up)", with a due date and an optional time.
+- [ ] Parents: **Add a task** and tap **one or more people** under Who (any child, other or parent). Tap nobody → anyone can pick it up. Add a due date and an optional time.
+- [ ] A task for **several people** shows all their photos. It's on each person's My tasks, and each of them gets a notification.
+- [ ] When **any one of them ticks it off, it's done for everyone**.
 - [ ] A due date or time in the past is refused.
 - [ ] No points anywhere.
 - [ ] Children have 4 tabs (Calendar, Map, Meals, Tasks); parents also have **Manage**.
@@ -82,13 +84,14 @@ Tick each box as you go. Where it says *second phone*, use another family member
 ## 6b. Tasks that make an activity happen (parents)
 - [ ] **Manage → ✅ Tasks that make an activity happen** (also linked from Favourites).
 - [ ] **1. Choose the activity**: your ★ favourite events and activity ideas are listed. Or type one and tap **Choose**.
-- [ ] **2. Tasks for that activity**: add task cards, each with **Who** (a person, or **Assign later (anyone)**) and **Due**:
-  - the evening before (18:00)
-  - before it starts
-  - by the time it ends
+- [ ] **2. Tasks for that activity**: add task cards, each with:
+  - **Who**: tap **one or more people**, or nobody, so anyone can pick it up later.
+  - **Complete by**: [number] [minutes / hours / days] [before / after] [the start / the end].
+- [ ] Tasks **can be due after the event**. For example "30 minutes after the end" for unpacking, or "1 day after the end" for washing the kit.
+- [ ] Each card shows its timing in words, e.g. "⏰ 1 day before the start".
 - [ ] Each card can be renamed, reassigned, retimed or removed (✕). Each change shows a message.
 - [ ] Create that activity with **+** (type its name, or pick it from ★ favourites). A green **"✅ Send the tasks for …"** switch appears, on to start with.
-- [ ] Tap **Create** → **Tasks for this activity** shows the cards with the due times worked out from the event. Change anything (task, who, due), remove one, or **+ Add a task**.
+- [ ] Tap **Create** → **Tasks for this activity** shows the cards with **Complete by** worked out from the event's start or end time. Change anything (task, people, time), remove one, or **+ Add a task**.
 - [ ] **Send N tasks** → "✓ N tasks sent". Each person gets them under My tasks with a notification; unassigned ones appear under **Up for grabs**.
 - [ ] **Don't send** (or the switch turned off) → the event is created without tasks.
 - [ ] Children never see the switch or the setup page.

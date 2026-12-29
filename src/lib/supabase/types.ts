@@ -149,7 +149,10 @@ export type Task = {
   /** Due at an exact time (set for tasks that come from an activity, or when a time is picked). */
   due_at: string | null;
   points: number;
+  /** Old single-person field; use `assignees`. */
   assigned_to: string | null;
+  /** Everyone doing this task (empty = anyone can pick it up). Done when any of them ticks it off. */
+  assignees: string[];
   completed_at: string | null;
   completed_by: string | null;
   event_id: string | null;
@@ -166,9 +169,14 @@ export type ActivityTaskTemplate = {
   family_id: string;
   activity: string;
   title: string;
-  /** null = assign later (anyone can pick it up). */
+  /** Old fields; use assignees / anchor / offset_minutes. */
   assigned_to: string | null;
   due_when: DueWhen;
+  /** Who does it (empty = assign later: anyone can pick it up). */
+  assignees: string[];
+  /** Complete by: offset_minutes before (negative) or after (positive) the event's start or end. */
+  anchor: "start" | "end";
+  offset_minutes: number;
   position: number;
   created_by: string | null;
   created_at: string;
@@ -373,14 +381,14 @@ export type Database = {
       >;
       activity_task_templates: Table<
         ActivityTaskTemplate,
-        Pick<ActivityTaskTemplate, "family_id" | "activity" | "title"> & Partial<Pick<ActivityTaskTemplate, "assigned_to" | "due_when" | "position">>,
-        Partial<Pick<ActivityTaskTemplate, "activity" | "title" | "assigned_to" | "due_when" | "position">>
+        Pick<ActivityTaskTemplate, "family_id" | "activity" | "title"> & Partial<Pick<ActivityTaskTemplate, "assignees" | "anchor" | "offset_minutes" | "position">>,
+        Partial<Pick<ActivityTaskTemplate, "activity" | "title" | "assignees" | "anchor" | "offset_minutes" | "position">>
       >;
       tasks: Table<
         Task,
         Pick<Task, "family_id" | "title"> &
           Partial<
-            Pick<Task, "notes" | "due_date" | "due_at" | "points" | "assigned_to" | "completed_at" | "completed_by" | "event_id">
+            Pick<Task, "notes" | "due_date" | "due_at" | "points" | "assigned_to" | "assignees" | "completed_at" | "completed_by" | "event_id">
           >
       >;
       shopping_lists: Table<ShoppingList, Pick<ShoppingList, "family_id"> & Partial<Pick<ShoppingList, "name">>>;

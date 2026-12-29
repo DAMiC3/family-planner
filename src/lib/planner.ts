@@ -5,7 +5,7 @@
 
 import type { FamilyContextValue } from "@/components/family-provider";
 import { getSupabase } from "@/lib/supabase/client";
-import { FieldError, check, friendlyError, isoDate, requiredStr, str, uuid } from "@/lib/form";
+import { FieldError, check, friendlyError, isoDate, requiredStr, str } from "@/lib/form";
 import { isValidTimeZone, todayInZone, zonedLocalToUtcIso } from "@/lib/dates";
 import type { Place } from "@/lib/geo";
 import type {
@@ -22,11 +22,6 @@ export const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
 
-function assignee(form: FormData, ctx: FamilyContextValue) {
-  const id = uuid(form, "assigned_to");
-  if (id && !ctx.members.some((m) => m.user_id === id)) throw new FieldError("That person isn't in your family");
-  return id;
-}
 
 // ---------------------------------------------------------------- family
 
@@ -353,7 +348,10 @@ export async function addTask(ctx: FamilyContextValue, form: FormData) {
         notes: str(form, "notes", 2000),
         due_date: due,
         due_at: dueAt,
-        assigned_to: assignee(form, ctx),
+        assignees: [...new Set(form.getAll("assignees").map(String))].filter((id) => {
+          if (!ctx.members.some((m) => m.user_id === id)) throw new FieldError("That person isn't in your family");
+          return true;
+        }),
       })
     ).error,
   );
@@ -363,10 +361,10 @@ export async function addTask(ctx: FamilyContextValue, form: FormData) {
 export async function pickUpTask(ctx: FamilyContextValue, id: string) {
   const res = await ctx.supabase
     .from("tasks")
-    .update({ assigned_to: ctx.userId })
+    .update({ assignees: [ctx.userId] })
     .eq("id", id)
     .eq("family_id", ctx.family.id)
-    .is("assigned_to", null)
+    .filter("assignees", "eq", "{}") // only while nobody has it yet
     .select("id");
   check(res.error);
   if (!res.data?.length) throw new FieldError("Someone else just picked that one up");

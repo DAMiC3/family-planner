@@ -5,6 +5,7 @@ import { Button } from "@/components/action-form";
 import { useFamily } from "@/components/family-provider";
 import { FavInput } from "@/components/fav-input";
 import { LocationPicker } from "@/components/location-picker";
+import { PeoplePicker } from "@/components/people-picker";
 import { toast } from "@/components/toast";
 import { Avatar, Field, Input, Select, Switch } from "@/components/ui";
 import { dateInZone, formatDay, formatTime, todayInZone } from "@/lib/dates";
@@ -92,20 +93,13 @@ function TaskReview({ event, cards, onChange, onDone }: { event: CalendarEvent; 
                   ✕
                 </button>
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <div>
+                  <span className="mb-1 block text-xs font-semibold text-muted">Who</span>
+                  <PeoplePicker value={c.assignees} onChange={(assignees) => set(c.key, { assignees })} emptyLabel="Assign later — anyone can pick it up" />
+                </div>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
-                  Who
-                  <Select value={c.assigned_to ?? ""} onChange={(e) => set(c.key, { assigned_to: e.target.value || null })} className="py-2">
-                    <option value="">Assign later (anyone)</option>
-                    {ctx.members.map((m) => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.display_name}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
-                  Due
+                  Complete by
                   <Input type="datetime-local" value={c.due} onChange={(e) => set(c.key, { due: e.target.value })} className="py-2" />
                 </label>
               </div>
@@ -114,7 +108,7 @@ function TaskReview({ event, cards, onChange, onDone }: { event: CalendarEvent; 
         </ul>
         <button
           type="button"
-          onClick={() => onChange([...cards, { key: `new-${Date.now()}`, title: "", assigned_to: null, due: dueLocal("before_start", event, ctx.family.timezone) }])}
+          onClick={() => onChange([...cards, { key: `new-${Date.now()}`, title: "", assignees: [], due: dueLocal("start", 0, event, ctx.family.timezone) }])}
           className="mt-3 rounded-full border border-line px-4 py-2 text-sm font-semibold"
         >
           + Add a task
@@ -242,7 +236,7 @@ export function EventSheet({ open, onClose, event, invites = [], initialPlace = 
       const ev: CalendarEvent = created;
       setReview({
         event: ev,
-        cards: tpl.map((t) => ({ key: t.id, title: t.title, assigned_to: t.assigned_to, due: dueLocal(t.due_when, ev, tz) })),
+        cards: tpl.map((t) => ({ key: t.id, title: t.title, assignees: t.assignees ?? [], due: dueLocal(t.anchor, t.offset_minutes, ev, tz) })),
       });
     }
   }
