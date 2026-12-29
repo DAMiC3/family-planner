@@ -10,7 +10,7 @@ import { SleepAskSheet, SleepNightSheet } from "@/components/sleep-editor";
 import { Avatar, Skeleton } from "@/components/ui";
 import { addDays, addMonths, formatDay, startOfMonth, startOfWeek, todayInZone } from "@/lib/dates";
 import { shortAddress } from "@/lib/geo";
-import { esc, personPin } from "@/lib/person-pin";
+import { esc, personPin, spreadAnchors } from "@/lib/person-pin";
 import { addSleepRequest, canEditSleep, deleteSleepRequest, loadSleep, loadSleepRequests, myAskedNights, requestMessageLabel } from "@/lib/sleep";
 import type { SleepEntry, SleepRequest } from "@/lib/supabase/types";
 import { useFamilyQuery } from "@/lib/use-family-query";
@@ -154,12 +154,17 @@ function SleepMap({ entries }: { entries: SleepEntry[] }) {
   const layer = useRef<LayerGroup | null>(null);
   const [ready, setReady] = useState(false);
   const pinned = entries.filter((e) => e.lat != null && e.lng != null);
+  // Only redraw (and re-fit) when the pins really change — not on every re-render — so zooming in sticks.
+  const pinsKey = pinned.map((e) => `${e.user_id}:${e.lat},${e.lng}:${e.place_name}:${(e.guests ?? []).join("|")}`).join(";");
+  const memberKey = members.map((m) => `${m.user_id}:${m.avatar_url ?? ""}:${m.color}`).join(";");
+  const fitKey = useRef("");
 
   useEffect(() => {
     let cancelled = false;
     void import("leaflet").then((L) => {
       if (cancelled || !el.current || map.current) return;
       const m = L.map(el.current, { zoomControl: false }).setView([-26.2, 28.04], 10);
+      m.attributionControl.setPrefix(false); // plain credit text: a link would open a website inside the installed app
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
       layer.current = L.layerGroup().addTo(m);
       map.current = m;
@@ -177,10 +182,11 @@ function SleepMap({ entries }: { entries: SleepEntry[] }) {
     void import("leaflet").then((L) => {
       layer.current!.clearLayers();
       const pts: [number, number][] = [];
-      for (const e of pinned) {
+      const anchors = spreadAnchors(pinned.map((e) => ({ e, lat: e.lat!, lng: e.lng! })));
+      for (const [{ e }, anchor] of anchors) {
         const m = members.find((x) => x.user_id === e.user_id);
         if (!m) continue;
-        const icon = L.divIcon({ html: personPin(m, false), className: "", iconSize: [52, 62], iconAnchor: [26, 60], popupAnchor: [0, -56] });
+        const icon = L.divIcon({ html: personPin(m, false), className: "", iconSize: [52, 62], iconAnchor: anchor, popupAnchor: [26 - anchor[0], -56] });
         const url = `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}`;
         L.marker([e.lat!, e.lng!], { icon })
           .bindPopup(
@@ -189,10 +195,14 @@ function SleepMap({ entries }: { entries: SleepEntry[] }) {
           .addTo(layer.current!);
         pts.push([e.lat!, e.lng!]);
       }
+      const fit = pts.map((p) => p.join(",")).join(";");
+      if (fit === fitKey.current) return;
+      fitKey.current = fit;
       if (pts.length === 1) map.current!.setView(pts[0], 14);
       else if (pts.length > 1) map.current!.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 14 });
     });
-  }, [ready, pinned, members]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on what's drawn
+  }, [ready, pinsKey, memberKey]);
 
   return (
     <div className="mt-4">

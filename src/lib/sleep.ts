@@ -63,7 +63,7 @@ export async function addSleepRequest(ctx: FamilyContextValue, form: FormData) {
     (
       await ctx.supabase
         .from("sleep_requests")
-        .insert({ family_id: ctx.family.id, start_date: start, end_date: end, user_ids: ids.length === ctx.members.length ? null : ids })
+        .insert({ family_id: ctx.family.id, start_date: start, end_date: end, user_ids: ids })
     ).error,
   );
 }
@@ -81,12 +81,18 @@ export async function loadSleep(ctx: FamilyContextValue, from: string, to: strin
   return res.data!;
 }
 
-/** Last week's entries for the same weekdays (for "Use last week's"). */
-export async function lastWeekFor(ctx: FamilyContextValue, userId: string, nights: string[]) {
-  if (!nights.length) return new Map<string, SleepEntry>();
-  const prev = nights.map((d) => addDays(d, -7));
-  const rows = await loadSleep(ctx, prev[0], prev[prev.length - 1], userId);
-  return new Map(rows.map((r) => [addDays(r.date, 7), r]));
+/** This person's most recent night filled in before `date` (for "Use last entry"). */
+export async function lastEntryBefore(ctx: FamilyContextValue, userId: string, date: string): Promise<SleepEntry | null> {
+  const res = await ctx.supabase
+    .from("sleep_entries")
+    .select("*")
+    .eq("family_id", ctx.family.id)
+    .eq("user_id", userId)
+    .lt("date", date)
+    .order("date", { ascending: false })
+    .limit(1);
+  check(res.error);
+  return res.data![0] ?? null;
 }
 
 export function canEditSleep(ctx: FamilyContextValue, userId: string) {

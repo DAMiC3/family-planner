@@ -2,7 +2,7 @@
 
 import { errorMessage, friendlyError } from "@/lib/form";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSession } from "@/components/session-provider";
 import { Skeleton } from "@/components/ui";
 import { blockingRule } from "@/lib/rules";
@@ -36,10 +36,16 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
   const router = useRouter();
   const [value, setValue] = useState<Loaded | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorState] = useState<string | null>(null);
 
+  // Once the family has loaded, a failed background refresh (flaky signal) keeps what's on screen
+  // instead of replacing the app with an error page and losing what someone was typing.
+  const loaded = useRef(false);
   const load = useCallback(async () => {
     if (!session) return;
+    const setError = (msg: string | null) => {
+      if (msg === null || !loaded.current) setErrorState(msg);
+    };
     try {
       await loadInner();
     } catch (e) {
@@ -76,6 +82,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       for (const m of members) m.avatar_url = m.avatar_path ? (byPath.get(m.avatar_path) ?? null) : null;
     }
     setError(null);
+    loaded.current = true;
     setValue({
       supabase,
       userId,
@@ -108,7 +115,6 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       router.replace("/login");
       return;
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading data from Supabase
     void load();
   }, [loading, session, load, router]);
 
@@ -134,7 +140,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => {
-            setError(null);
+            setErrorState(null);
             void load();
           }}
           className="mt-3 rounded-lg bg-white px-4 py-2 font-semibold text-red-700 shadow-sm"

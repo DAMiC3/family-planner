@@ -18,11 +18,20 @@ export const FAVORITE_CATEGORIES: { key: FavoriteCategory; label: string; icon: 
 ];
 
 let cache: Favorite[] | null = null;
+let cacheUser: string | null = null;
 let loading: Promise<void> | null = null;
 const subscribers = new Set<(f: Favorite[]) => void>();
 const emit = () => subscribers.forEach((s) => s(cache ?? []));
 
 async function load(force = false) {
+  // A shared phone: never show the previous person's favourites after they sign out.
+  const { data } = await getSupabase().auth.getSession();
+  const uid = data.session?.user.id ?? null;
+  if (uid !== cacheUser) {
+    cache = null;
+    cacheUser = uid;
+    force = true;
+  }
   if (cache && !force) return;
   if (!loading || force) {
     loading = (async () => {

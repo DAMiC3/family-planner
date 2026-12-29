@@ -38,7 +38,7 @@ export async function createFamily(form: FormData) {
   const { data: family, error } = await supabase.rpc("create_family", { p_name: name, p_display_name: displayName });
   check(error);
   if (tz && isValidTimeZone(tz)) {
-    await supabase.from("families").update({ name, timezone: tz }).eq("id", family!.id);
+    check((await supabase.from("families").update({ name, timezone: tz }).eq("id", family!.id)).error);
   }
 }
 
@@ -147,7 +147,8 @@ function eventFields(ctx: FamilyContextValue, form: FormData, place: Place | nul
   const endsAt = !allDay && endTime ? zonedLocalToUtcIso(`${date}T${endTime}`, tz) : null;
   if (endsAt && endsAt <= startsAt) throw new FieldError("The end time must be after the start time");
   // No new events (or moved events) in the past. Leaving an old event's time alone is fine.
-  const timeChanged = !existing || existing.starts_at !== startsAt || existing.all_day !== allDay;
+  // Compare instants: the database writes "…+00:00" and the app "….000Z" for the same time.
+  const timeChanged = !existing || new Date(existing.starts_at).getTime() !== new Date(startsAt).getTime() || existing.all_day !== allDay;
   if (timeChanged) {
     if (allDay ? date < todayInZone(tz) : new Date(startsAt).getTime() < Date.now() - 60_000) {
       throw new FieldError(allDay ? "That day is already over — pick today or later" : "That time has already passed — pick a later time");
@@ -217,10 +218,12 @@ export async function addEvent(ctx: FamilyContextValue, form: FormData, place: P
   check(error);
 
   if (invitees.length) {
-    check(
-      (await ctx.supabase.from("event_invites").insert(invitees.map((user_id) => ({ event_id: data!.id, user_id, family_id: ctx.family.id }))))
-        .error,
-    );
+    const inv = await ctx.supabase.from("event_invites").insert(invitees.map((user_id) => ({ event_id: data!.id, user_id, family_id: ctx.family.id })));
+    if (inv.error) {
+      // Don't leave a half-made event behind (saving again would make a duplicate).
+      await ctx.supabase.from("events").delete().eq("id", data!.id);
+      check(inv.error);
+    }
   }
   announceChange();
 }

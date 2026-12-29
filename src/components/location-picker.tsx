@@ -201,6 +201,13 @@ export function LocationPicker({
             <input
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter saves the place, not the whole event form around it.
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void saveCurrent();
+                }
+              }}
               maxLength={60}
               placeholder="Name, e.g. School"
               className="min-w-0 flex-1 rounded-lg border border-line px-2 py-1.5"

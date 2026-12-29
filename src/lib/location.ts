@@ -92,7 +92,7 @@ export async function addLocationWindow(ctx: FamilyContextValue, form: FormData)
   if (start === end) throw new FieldError("Start and end can't be the same");
   const userIds = [...new Set(form.getAll("user_ids").map(String))].filter((id) => ctx.members.some((m) => m.user_id === id));
   if (!userIds.length) throw new FieldError("Tick at least one person");
-  const forWho = userIds.length === ctx.members.length ? null : userIds;
+  const forWho = userIds; // always the people ticked — someone who joins later isn't added silently
   const today = todayInZone(ctx.family.timezone);
   if (form.get("kind") === "once") {
     const date = String(form.get("date") ?? "");

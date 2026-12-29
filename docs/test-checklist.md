@@ -1,4 +1,4 @@
-# Family Planner — full list to check (updated 29 Dec 2026)
+# Family Planner — full list to check (updated 29 Dec 2026, after the audit)
 
 Open **https://damic3.github.io/family-planner/** on your phone. If the app is already on your Home Screen, close it fully and open it again so it updates.
 Tick each box as you go. Where it says *second phone*, use another family member's account (a child account is best).
@@ -80,14 +80,17 @@ Tick each box as you go. Where it says *second phone*, use another family member
 - [ ] **Add / Edit** your night: name the place (☆ favourites work), pick 🏠 Home or a saved place, search an address or **drop a pin**.
 - [ ] **Guests (not in the family)**: type a name (☆ favourites work), tap **Add**. Add as many as needed, ✕ removes one.
 - [ ] Guests show **under the person who invited them** ("👥 With: Sam, Mia"). They don't get their own row.
-- [ ] **↺ Use last week's** fills in last week's place **and guests** for the same day.
+- [ ] **↺ Use last entry** (Add / Edit a night) copies the **last night filled in before it**: place, pin and guests.
 - [ ] Parents can fill in anyone's night. Children only their own.
 - [ ] Parent: **📨 Request sleep info** → First night, Last night, tick **Who to ask** → **Request**.
 - [ ] Nights starting before the next Wednesday → the message goes out **straight away**. The list says "Message sent".
 - [ ] Nights further away → the list says "Message goes out Wed … 09:00". It's sent that Wednesday morning.
 - [ ] **No request → no Wednesday message.**
 - [ ] Only the ticked people get "Where are you sleeping? 🛏️" in their Inbox (and as a push notification if turned on).
-- [ ] When a ticked person opens the app with nights still missing, the **"Where are you sleeping?"** form pops up, with **Use last week's for all**, **Save** and **Later**.
+- [ ] When a ticked person opens the app (or comes back to it) with nights still missing, the **"Where are you sleeping?"** form pops up, with **Use last entry for all**, **Save** and **Later**.
+- [ ] **Use last entry for all**: the first empty night gets your last earlier night, and each next empty night gets the night before it. Filled nights stay as they are.
+- [ ] Someone who **already filled in every asked night gets no message**.
+- [ ] People staying at the same place show **side by side** on the map, not on top of each other.
 - [ ] Children can't create sleep requests.
 
 ## 9. Favourites
@@ -103,7 +106,22 @@ Tick each box as you go. Where it says *second phone*, use another family member
 - [ ] You **never** see database text like "violates row-level security policy". Instead you get plain English such as "You're not allowed to make that change." or "No connection — check your internet and try again."
 - [ ] Cancelling a confirm (e.g. "Remove place?" → Cancel) shows no message.
 
-## 11. Removed today
+## 11. Fixes from the audit
+- [ ] Editing an event that has **already started** (e.g. adding a note at 09:00 to an 08:00 event) works and doesn't say "already passed".
+- [ ] **History** (parents) never shows private events or who's invited to them.
+- [ ] Someone who **declines a private event** can still open it and tap **I'm going after all**.
+- [ ] An invited person who can edit can't untick the creator. Only the creator or a parent can.
+- [ ] Coming back to the app on bad signal **keeps what's on screen**, including anything typed, instead of an error page.
+- [ ] Signing out and in as someone else on the same phone doesn't show the first person's ⭐ favourites.
+- [ ] Tapping a notification in the Inbox while offline still opens it.
+- [ ] After a new version is published, the installed app updates itself the next time it's opened or brought to the front.
+- [ ] The map credit ("© OpenStreetMap") is plain text and no longer opens a website inside the app.
+- [ ] House rules that run past midnight (e.g. Mon–Fri 21:00–06:00) apply to the right mornings (Tue–Sat early morning, not Mon).
+- [ ] "Updated x min ago" on the map is right even if a phone's clock is wrong (the time comes from the server).
+- [ ] Saving an event when the invite step fails doesn't leave a half-made duplicate.
+- [ ] Pressing Enter in a place name box saves the place, not the whole event.
+
+## 12. Removed today
 - [ ] No cars, routes, drivers, drop-off/pick-up or "assign a car" tasks anywhere.
 - [ ] No points or rewards.
 - [ ] No Chores tab.

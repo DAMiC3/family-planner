@@ -7,7 +7,29 @@ import { withBase } from "@/lib/base-path";
 export function ServiceWorker() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register(withBase("/sw.js"), { scope: withBase("/") }).catch(() => {});
+    // When a new version is published: check for it each time the app comes back to the front,
+    // and reload once the new version has taken over (only if an older one was running).
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+    const onChange = () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", onChange);
+    let reg: ServiceWorkerRegistration | undefined;
+    navigator.serviceWorker
+      .register(withBase("/sw.js"), { scope: withBase("/") })
+      .then((r) => (reg = r))
+      .catch(() => {});
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reg?.update().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   return null;
 }

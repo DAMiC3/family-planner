@@ -6,10 +6,11 @@ import { FavInput } from "@/components/fav-input";
 import { useFamily } from "@/components/family-provider";
 import { LocationPicker } from "@/components/location-picker";
 import { toast } from "@/components/toast";
+import { channelName } from "@/lib/supabase/client";
 import { formatDay, todayInZone } from "@/lib/dates";
 import { errorMessage } from "@/lib/form";
 import type { Place } from "@/lib/geo";
-import { deleteSleep, lastWeekFor, loadSleep, loadSleepRequests, myAskedNights, placeOfEntry, saveSleep } from "@/lib/sleep";
+import { deleteSleep, lastEntryBefore, loadSleep, loadSleepRequests, myAskedNights, placeOfEntry, saveSleep } from "@/lib/sleep";
 import type { SleepEntry } from "@/lib/supabase/types";
 
 type Night = { name: string; place: Place | null; guests: string[]; saved: boolean; v: number };
@@ -154,23 +155,24 @@ export function SleepNightSheet({
     }
   }
 
-  async function useLastWeek() {
+  async function useLastEntry() {
     try {
-      const prev = (await lastWeekFor(ctx, userId, [date])).get(date);
-      if (!prev) return toast("Nothing filled in for last week", "error");
+      const prev = await lastEntryBefore(ctx, userId, date);
+      if (!prev) return toast("Nothing filled in before this night yet", "error");
       setNight((n) => ({ ...fromEntry(prev, n.v + 1), saved: false }));
-      toast("Filled in from last week");
+      toast(`Copied from ${formatDay(prev.date, { weekday: "short" })}`);
     } catch (e) {
       toast(errorMessage(e), "error");
     }
   }
 
+
   const title = `${userId === ctx.userId ? "Your" : `${who?.display_name ?? "Their"}'s`} night · ${formatDay(date, { weekday: "short" })}`;
   return (
     <Sheet title={title} onClose={onClose}>
       <div className="flex-1 overflow-y-auto px-5 py-4">
-        <button type="button" onClick={useLastWeek} className="mb-4 rounded-full border border-line px-4 py-2 text-sm font-semibold">
-          ↺ Use last week&apos;s
+        <button type="button" onClick={useLastEntry} className="mb-4 rounded-full border border-line px-4 py-2 text-sm font-semibold">
+          ↺ Use last entry
         </button>
         <NightFields night={night} onChange={setNight} />
         {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
@@ -189,7 +191,7 @@ export function SleepNightSheet({
   );
 }
 
-/** "Where are you sleeping?" — every night that's being asked about, with Use last week's. */
+/** "Where are you sleeping?" — every night that's being asked about, with Use last entry. */
 export function SleepAskSheet({ nights, onClose, onDone }: { nights: string[]; onClose: () => void; onDone?: () => void }) {
   const ctx = useFamily();
   const [state, setState] = useState<Record<string, Night>>({});
@@ -209,19 +211,28 @@ export function SleepAskSheet({ nights, onClose, onDone }: { nights: string[]; o
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per set of nights
   }, [nights.join(",")]);
 
-  async function useLastWeek() {
+  /** Each empty night gets the night before it (the first one: your last entry before these nights). */
+  async function useLastEntry() {
     try {
-      const prev = await lastWeekFor(ctx, ctx.userId, nights);
-      if (!prev.size) return toast("Nothing filled in for last week", "error");
-      setState((s) => {
-        const next = { ...s };
-        for (const d of nights) {
-          const p = prev.get(d);
-          if (p) next[d] = { ...fromEntry(p, (s[d]?.v ?? 0) + 1), saved: false };
+      const before = await lastEntryBefore(ctx, ctx.userId, nights[0]);
+      let prev: Night | null = before ? fromEntry(before) : null;
+      const next = { ...state };
+      let filled = 0;
+      for (const d of nights) {
+        const cur = next[d];
+        if (cur && (cur.saved || cur.name.trim())) {
+          prev = cur;
+          continue;
         }
-        return next;
-      });
-      toast(`Filled in ${prev.size} ${prev.size === 1 ? "night" : "nights"} from last week — check and save`);
+        if (prev && (prev.name.trim() || prev.place)) {
+          next[d] = { ...prev, saved: false, v: (cur?.v ?? 0) + 1 };
+          filled++;
+        }
+      }
+      setState(next);
+      if (filled) toast("Filled in from your last entry — check and save");
+      else if (!prev) toast("Nothing filled in before these nights yet", "error");
+      else toast("Every night is already filled in");
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -256,8 +267,8 @@ export function SleepAskSheet({ nights, onClose, onDone }: { nights: string[]; o
           A parent asked for your sleep info for {formatDay(nights[0], { weekday: "short" })}
           {nights.length > 1 ? ` – ${formatDay(nights[nights.length - 1], { weekday: "short" })}` : ""}.
         </p>
-        <button type="button" onClick={useLastWeek} className="mb-4 rounded-full border border-line px-4 py-2 text-sm font-semibold">
-          ↺ Use last week&apos;s for all
+        <button type="button" onClick={useLastEntry} className="mb-4 rounded-full border border-line px-4 py-2 text-sm font-semibold">
+          ↺ Use last entry for all
         </button>
         {!loaded ? (
           <p className="text-muted">Loading…</p>
@@ -317,13 +328,25 @@ export function SleepAskPrompt() {
       const mine = await loadSleep(ctx, asked[0], asked[asked.length - 1], ctx.userId).catch(() => null);
       if (!mine || cancelled) return;
       const have = new Set(mine.map((m) => m.date));
-      if (asked.some((d) => !have.has(d))) setNights(asked);
+      if (asked.some((d) => !have.has(d))) setNights((cur) => cur ?? asked);
     };
     void check();
+    // Home-screen apps are resumed, not reloaded: check again whenever the app comes back to the front
+    // and whenever a parent adds a request.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const channel = ctx.supabase
+      .channel(channelName(`sleep-requests-${ctx.family.id}`))
+      .on("postgres_changes", { event: "*", schema: "family_planner", table: "sleep_requests", filter: `family_id=eq.${ctx.family.id}` }, () => void check())
+      .subscribe();
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      void ctx.supabase.removeChannel(channel);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- check once per family / visit
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per family / person
   }, [ctx.family.id, ctx.userId]);
 
   if (!nights) return null;

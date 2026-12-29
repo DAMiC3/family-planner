@@ -84,7 +84,7 @@ export function InboxView() {
                       type="button"
                       className="flex-1 text-left"
                       onClick={async () => {
-                        if (!n.read_at) await markRead([n.id]);
+                        if (!n.read_at) await markRead([n.id]).catch(() => {}); // still open it when offline
                         if (n.url) router.push(n.url.replace(/\/$/, "") || "/calendar");
                         else void load();
                       }}

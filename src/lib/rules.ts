@@ -48,15 +48,22 @@ export function ruleAppliesTo(rule: MemberRule, member: FamilyMember) {
 
 export function ruleActiveNow(rule: MemberRule, timeZone: string) {
   const now = nowInZone(timeZone);
-  if (rule.days && rule.days.length && !rule.days.includes(now.dow)) return false;
-  if (rule.start_date && now.date < rule.start_date) return false;
-  if (rule.end_date && now.date > rule.end_date) return false;
+  let day = { dow: now.dow, date: now.date };
   if (rule.start_time && rule.end_time) {
     const s = rule.start_time.slice(0, 5);
     const e = rule.end_time.slice(0, 5);
     const inWindow = s <= e ? now.time >= s && now.time < e : now.time >= s || now.time < e;
     if (!inWindow) return false;
+    // A rule like Mon–Fri 21:00–06:00: the early morning belongs to the day it started (Saturday 02:00 → Friday).
+    if (s > e && now.time < e) {
+      const d = new Date(`${now.date}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - 1);
+      day = { dow: (now.dow + 6) % 7, date: d.toISOString().slice(0, 10) };
+    }
   }
+  if (rule.days && rule.days.length && !rule.days.includes(day.dow)) return false;
+  if (rule.start_date && day.date < rule.start_date) return false;
+  if (rule.end_date && day.date > rule.end_date) return false;
   return true;
 }
 

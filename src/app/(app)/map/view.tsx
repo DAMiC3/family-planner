@@ -13,7 +13,7 @@ import { loadSleep } from "@/lib/sleep";
 import { check } from "@/lib/form";
 import { DAY_LABELS, addLocationWindow, currentWindow, deleteLocationWindow, describeWindow, nextStart, timeAgo, untilLabel } from "@/lib/location";
 import type { MemberLocation, SleepEntry } from "@/lib/supabase/types";
-import { personPin } from "@/lib/person-pin";
+import { personPin, spreadAnchors } from "@/lib/person-pin";
 import { useFamilyQuery } from "@/lib/use-family-query";
 
 const STALE_MS = 30 * 60_000;
@@ -64,6 +64,7 @@ export function MapView() {
     void import("leaflet").then((L) => {
       if (cancelled || !mapEl.current || map.current) return;
       const m = L.map(mapEl.current, { zoomControl: false, attributionControl: true }).setView([-26.2, 28.04], 11);
+      m.attributionControl.setPrefix(false); // plain credit text: a link would open a website inside the installed app
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
       layer.current = L.layerGroup().addTo(m);
       map.current = m;
@@ -84,10 +85,10 @@ export function MapView() {
       const group = layer.current!;
       group.clearLayers();
       const pts: [number, number][] = [];
-      for (const loc of locations) {
+      for (const [loc, anchor] of spreadAnchors(locations)) {
         const m = members.find((x) => x.user_id === loc.user_id)!;
         const stale = now - new Date(loc.updated_at).getTime() > STALE_MS;
-        const icon = L.divIcon({ html: personPin(m, stale), className: "", iconSize: [52, 62], iconAnchor: [26, 60], popupAnchor: [0, -56] });
+        const icon = L.divIcon({ html: personPin(m, stale), className: "", iconSize: [52, 62], iconAnchor: anchor, popupAnchor: [26 - anchor[0], -56] });
         L.marker([loc.lat, loc.lng], { icon, zIndexOffset: loc.user_id === userId ? 1000 : 0, title: m.display_name })
           .on("click", () => setPicked(loc.user_id))
           .addTo(group);

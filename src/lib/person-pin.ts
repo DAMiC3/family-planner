@@ -15,3 +15,23 @@ export function personPin(m: FamilyMember, stale: boolean) {
   </div>`;
 }
 
+
+/**
+ * Pins at the same spot (e.g. everyone at Home) would hide each other: give each one an
+ * anchor that shifts it sideways so they sit next to each other.
+ */
+export function spreadAnchors<T extends { lat: number; lng: number }>(items: T[]): Map<T, [number, number]> {
+  const groups = new Map<string, T[]>();
+  for (const it of items) {
+    const key = `${it.lat.toFixed(4)},${it.lng.toFixed(4)}`;
+    groups.set(key, [...(groups.get(key) ?? []), it]);
+  }
+  const out = new Map<T, [number, number]>();
+  for (const g of groups.values()) {
+    g.forEach((it, i) => {
+      const shift = (i - (g.length - 1) / 2) * 46; // pins are 52px wide
+      out.set(it, [26 - shift, 60]);
+    });
+  }
+  return out;
+}

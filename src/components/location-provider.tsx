@@ -98,7 +98,10 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       setLastSent(new Date().toISOString());
       setError(null);
     } catch (e) {
-      setError(errorMessage(e));
+      // At the very edge of a sharing time the phone's and server's clocks can disagree; that refusal isn't worth showing.
+      const msg = errorMessage(e);
+      if (/not allowed/i.test(msg)) return;
+      setError(msg);
     }
   }, []);
 
