@@ -39,6 +39,9 @@ After that, every push to `main` builds and publishes the site (`.github/workflo
 **Supabase** (shared **Ideas and equity** project; this app uses its own `family_planner` schema):
 1. Project Settings → Data API → *Exposed schemas* → add `family_planner`.
 2. Authentication → URL Configuration → *Redirect URLs* → add `https://damic3.github.io/family-planner/**`
+   Sign-in uses a code from an email. The *Magic Link* and *Confirm signup* templates are shared with the other apps in this
+   Supabase project: when `.RedirectTo` is exactly `https://damic3.github.io/family-planner/` they send
+   `supabase/sign-in-code-email.html`. Change only that part.
    and `http://localhost:3000/**`. Don't change the *Site URL*: it belongs to the other app in this project.
 
 Push notifications use the `send-push` edge function (`supabase/functions/send-push`). It is deployed with

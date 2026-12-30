@@ -6,23 +6,20 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/action-form";
 import { useSession } from "@/components/session-provider";
 import { Field, Input } from "@/components/ui";
+import { BASE_PATH } from "@/lib/base-path";
 import { getSupabase } from "@/lib/supabase/client";
 
-type Mode = "code" | "password" | "signup";
-
-// Email codes need the project's email templates to include {{ .Token }}. This Supabase project shares
-// its templates with AutoMark, so code sign-in is switched off for now (password only).
-const CODE_LOGIN = false;
+type Mode = "code" | "password";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Sign in by typing a code from your email (default) or with a password.
+ * Sign in by typing a code from your email (default), or with a password if you already have one.
  * Typing a code keeps you signed in inside the app on this phone — unlike an email link,
  * which opens in a different browser (and on iPhone, outside the Home Screen app).
  */
 export function LoginForm() {
-  const [mode, setMode] = useState<Mode>(CODE_LOGIN ? "code" : "password");
+  const [mode, setMode] = useState<Mode>("code");
   const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [pending, setPending] = useState(false);
@@ -59,11 +56,13 @@ export function LoginForm() {
     const addr = email.trim().toLowerCase();
     if (!EMAIL_RE.test(addr)) return setError("Enter a valid email address");
     await run(async () => {
-      const { error } = await getSupabase().auth.signInWithOtp({ email: addr, options: { shouldCreateUser: true } });
+      // The shared email template recognises this app by this exact address, and sends the Family Planner email.
+      const emailRedirectTo = `${window.location.origin}${BASE_PATH}/`;
+      const { error } = await getSupabase().auth.signInWithOtp({ email: addr, options: { shouldCreateUser: true, emailRedirectTo } });
       if (error) throw error;
       setEmail(addr);
       setCodeSent(true);
-      setInfo(`We emailed a code to ${addr}. Type it below — don't tap the link in the email.`);
+      setInfo(`We emailed a code to ${addr}. Type it below.`);
     });
   }
 
@@ -85,43 +84,21 @@ export function LoginForm() {
     const password = String(form.get("password") ?? "");
     if (!EMAIL_RE.test(addr)) return setError("Enter a valid email address");
     if (password.length < 8) return setError("Password must be at least 8 characters");
-    const supabase = getSupabase();
     await run(async () => {
-      if (mode === "password") {
-        const { error } = await supabase.auth.signInWithPassword({ email: addr, password });
-        if (error) throw error;
-        router.replace("/calendar");
-        return;
-      }
-      const { data, error } = await supabase.auth.signUp({ email: addr, password });
+      const { error } = await getSupabase().auth.signInWithPassword({ email: addr, password });
       if (error) throw error;
-      // Supabase returns a user with no identities when the email is already registered.
-      if (data.user && data.user.identities?.length === 0) {
-        setMode("password");
-        setEmail(addr);
-        setInfo("You already have an account with this email (for example from AutoMark). Sign in with that password.");
-        return;
-      }
-      if (data.session) router.replace("/onboarding");
-      else {
-        setMode("password");
-        setEmail(addr);
-        setInfo(
-          "Account created! Open the confirmation email and tap the link (it's branded AutoMark — that's expected). Then come back here and sign in with your password.",
-        );
-      }
+      router.replace("/calendar");
     });
   }
 
   const tabs: { m: Mode; label: string }[] = [
-    ...(CODE_LOGIN ? [{ m: "code" as Mode, label: "Email code" }] : []),
-    { m: "password", label: "Sign in" },
-    { m: "signup", label: "New account" },
+    { m: "code", label: "Email code" },
+    { m: "password", label: "Password" },
   ];
 
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-      <div className={`mb-6 grid ${CODE_LOGIN ? "grid-cols-3" : "grid-cols-2"} rounded-lg bg-zinc-100 p-1 text-sm font-medium`}>
+      <div className="mb-6 grid grid-cols-2 rounded-lg bg-zinc-100 p-1 text-sm font-medium">
         {tabs.map(({ m, label }) => (
           <button
             key={m}
@@ -173,16 +150,14 @@ export function LoginForm() {
             <Input name="email" type="email" autoComplete="email" required defaultValue={email} />
           </Field>
           <Field label="Password">
-            <Input name="password" type="password" minLength={8} autoComplete={mode === "password" ? "current-password" : "new-password"} required />
+            <Input name="password" type="password" minLength={8} autoComplete="current-password" required />
           </Field>
           <Button type="submit" disabled={pending}>
-            {pending ? "Please wait…" : mode === "password" ? "Sign in" : "Create account"}
+            {pending ? "Please wait…" : "Sign in"}
           </Button>
-          {mode === "password" && (
-            <p className="text-xs text-zinc-500">
-              You stay signed in on this device until you tap Sign out. Already use AutoMark? The same email and password work here.
-            </p>
-          )}
+          <p className="text-xs text-zinc-500">
+            You stay signed in on this device until you tap Sign out. Already use AutoMark? The same email and password work here.
+          </p>
         </form>
       )}
 
